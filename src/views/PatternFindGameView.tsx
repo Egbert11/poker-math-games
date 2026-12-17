@@ -11,6 +11,7 @@ import {
   type PatternFindState,
 } from '../games/patternFind';
 import { audioEngine } from '../lib/audio';
+import { getRankDisplay, getRankSpeech } from '../lib/deck';
 import type { CompanionMood } from '../types/poker';
 import type { GameViewProps } from './types';
 
@@ -39,14 +40,15 @@ export function PatternFindGameView({
     const timer = window.setTimeout(() => {
       setState((prev) => {
         const next = stepAiPatternAnswer(prev);
+        const ansLabel = getRankDisplay(next.question.answerCard.rank);
         if (next.lastCorrect) {
           audioEngine.playMatch(!muted);
           setMood('cheering');
-          setMessage(`${COMPANIONS[companion].shortName}看出规律啦，选了 ${next.question.answerCard.rank}！`);
+          setMessage(`${COMPANIONS[companion].shortName}看出规律啦，选了 ${ansLabel}！`);
         } else {
           audioEngine.playGentleNope(!muted);
           setMood('surprised');
-          setMessage(`哎呀，${COMPANIONS[companion].shortName}想歪啦，正确答案是 ${next.question.answerCard.rank}！`);
+          setMessage(`哎呀，${COMPANIONS[companion].shortName}想歪啦，正确答案是 ${ansLabel}！`);
         }
         return next;
       });
@@ -59,16 +61,18 @@ export function PatternFindGameView({
     audioEngine.unlock();
     const next = answerPatternQuestion(state, optionId, 'baby');
     setState(next);
+    const ansLabel = getRankDisplay(next.question.answerCard.rank);
+    const ansSpeech = getRankSpeech(next.question.answerCard.rank);
     if (next.lastCorrect) {
       audioEngine.playMatch(!muted);
-      audioEngine.speak(`太聪明了，规律就是 ${next.question.answerCard.rank}`, !muted);
+      audioEngine.speak(`太聪明了，规律就是 ${ansSpeech}`, !muted);
       setMood('cheering');
-      setMessage(`宝宝太聪明了！空缺处就是 ${next.question.answerCard.rank}！`);
+      setMessage(`宝宝太聪明了！空缺处就是 ${ansLabel}！`);
     } else {
       audioEngine.playGentleNope(!muted);
-      audioEngine.speak(`应该是 ${next.question.answerCard.rank} 哦`, !muted);
+      audioEngine.speak(`应该是 ${ansSpeech} 哦`, !muted);
       setMood('happy');
-      setMessage(`小提示：${next.question.hintLabel}，正确答案是 ${next.question.answerCard.rank}！`);
+      setMessage(`小提示：${next.question.hintLabel}，正确答案是 ${ansLabel}！`);
     }
   };
 
@@ -110,7 +114,7 @@ export function PatternFindGameView({
         </div>
 
         {/* Pattern Row */}
-        <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-fuchsia-200 bg-fuchsia-50/70 p-3 sm:gap-3 sm:p-4">
+        <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border-2 border-fuchsia-200 bg-fuchsia-50/70 p-2.5 sm:gap-2.5 sm:p-4">
           {state.question.sequence.map((card, i) => {
             const isMissing = i === state.question.missingIndex;
             const revealed = state.status === 'round-feedback';
@@ -118,7 +122,7 @@ export function PatternFindGameView({
               return (
                 <div
                   key={card.id}
-                  className="flex h-24 w-16 items-center justify-center rounded-2xl border-4 border-dashed border-fuchsia-400 bg-white text-3xl font-black text-fuchsia-500 sm:h-28 sm:w-20"
+                  className="flex h-20 w-14 items-center justify-center rounded-xl border-4 border-dashed border-fuchsia-400 bg-white text-2xl font-black text-fuchsia-500"
                 >
                   ?
                 </div>
@@ -128,8 +132,9 @@ export function PatternFindGameView({
               <div key={card.id} className="animate-card-pop">
                 <PlayingCard
                   card={card}
-                  size="sm"
+                  size="xs"
                   highlighted={isMissing && revealed}
+                  badgeText={card.rank >= 11 ? String(card.rank) : undefined}
                 />
               </div>
             );
@@ -140,14 +145,15 @@ export function PatternFindGameView({
         {state.status === 'playing' && state.turn === 'baby' ? (
           <div>
             <p className="mb-2 text-center text-xs font-black text-fuchsia-700">
-              选出问号处缺少的牌：
+              从 {state.question.options.length} 张扑克里选出问号处缺少的牌：
             </p>
-            <div className="flex flex-wrap justify-center gap-3 sm:gap-5">
+            <div className="flex flex-wrap justify-center gap-2 sm:gap-3">
               {state.question.options.map((opt) => (
                 <PlayingCard
                   key={opt.id}
                   card={opt}
-                  size="md"
+                  size="sm"
+                  badgeText={opt.rank >= 11 ? String(opt.rank) : undefined}
                   onClick={() => handleChooseOption(opt.id)}
                 />
               ))}

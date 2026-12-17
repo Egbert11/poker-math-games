@@ -158,7 +158,7 @@ export function MissingCardGameView({
             </span>
           </span>
           <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-black text-indigo-800">
-            本轮藏 {difficulty === 'gentle' ? 1 : 2} 张牌
+            桌面 {state.cards.length} 张 · 藏 {difficulty === 'gentle' ? 1 : 2} 张
           </span>
         </div>
 
@@ -169,7 +169,7 @@ export function MissingCardGameView({
             <p className="text-xl font-black text-amber-200">天黑请闭眼…</p>
           </div>
         ) : (
-          <div className="flex min-h-[150px] flex-wrap items-center justify-center gap-2.5 sm:gap-4">
+          <div className="flex min-h-[140px] flex-wrap items-center justify-center gap-2 sm:gap-3">
             {state.cards.map((card) => {
               const isHidden = state.hiddenCardIds.includes(card.id);
               const showAsEmptySlot =
@@ -179,7 +179,7 @@ export function MissingCardGameView({
                 return (
                   <div
                     key={card.id}
-                    className="flex h-28 w-20 flex-col items-center justify-center rounded-2xl border-4 border-dashed border-indigo-400 bg-indigo-50 text-3xl font-black text-indigo-500 sm:h-36 sm:w-24"
+                    className="flex h-24 w-16 flex-col items-center justify-center rounded-2xl border-4 border-dashed border-indigo-400 bg-indigo-50 text-2xl font-black text-indigo-500 sm:h-28 sm:w-20 sm:text-3xl"
                   >
                     ?
                   </div>
@@ -190,7 +190,7 @@ export function MissingCardGameView({
                 <div key={card.id} className="animate-card-pop">
                   <PlayingCard
                     card={card}
-                    size="md"
+                    size="sm"
                     selected={
                       state.phase === 'memorize' &&
                       state.detective === 'ai' &&
@@ -228,14 +228,14 @@ export function MissingCardGameView({
           {state.phase === 'guess' && state.detective === 'baby' ? (
             <div className="w-full">
               <p className="mb-2 text-center text-xs font-black text-indigo-700">
-                点出不见的牌（还需选 {state.hiddenCardIds.length - state.selectedChoiceIds.length} 张）：
+                从 {state.choices.length} 张备选牌里点出不见的牌（还需选 {state.hiddenCardIds.length - state.selectedChoiceIds.length} 张）：
               </p>
-              <div className="flex flex-wrap justify-center gap-2.5 sm:gap-4">
+              <div className="flex flex-wrap justify-center gap-2 sm:gap-3">
                 {state.choices.map((choice) => (
                   <PlayingCard
                     key={choice.id}
                     card={choice}
-                    size="sm"
+                    size={state.choices.length > 6 ? 'xs' : 'sm'}
                     selected={state.selectedChoiceIds.includes(choice.id)}
                     onClick={() => handleChoiceTap(choice.id)}
                   />

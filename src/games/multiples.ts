@@ -47,24 +47,22 @@ export function initMultiplesGame(
   difficulty: Difficulty,
   rng: () => number = Math.random,
 ): MultiplesState {
-  const maxRank = difficulty === 'gentle' ? 6 : 9;
+  // Gentle: full 40-card deck (1-10 x 4 suits, 20 each). Challenge: full 52-card deck (1-13 x 4 suits, 26 each).
+  const maxRank = difficulty === 'gentle' ? 10 : 13;
   const deck = shuffleCards(
     createDeck({
       minRank: 1,
       maxRank,
-      suits: difficulty === 'gentle' ? ['heart', 'spade', 'diamond'] : ['heart', 'spade', 'diamond', 'club'],
       seedPrefix: 'mp',
     }),
     rng,
   );
-  const cap = difficulty === 'gentle' ? 16 : 24;
-  const trimmed = deck.slice(0, Math.min(cap, deck.length - (deck.length % 2)));
-  const half = trimmed.length / 2;
+  const half = Math.floor(deck.length / 2);
 
   return {
     difficulty,
-    babyHand: trimmed.slice(0, half),
-    aiHand: trimmed.slice(half),
+    babyHand: deck.slice(0, half),
+    aiHand: deck.slice(half, half * 2),
     track: [],
     babyCollected: [],
     aiCollected: [],

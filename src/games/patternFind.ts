@@ -1,4 +1,4 @@
-import { createCard, pickRandom, shuffleCards } from '../lib/deck';
+import { createCard, FOUR_SUITS, pickRandom, shuffleCards } from '../lib/deck';
 import type { CardRank, Difficulty, PokerCard } from '../types/poker';
 
 export type PatternKind = 'ABAB' | 'AABB' | 'ASC' | 'ABCABC';
@@ -34,7 +34,11 @@ export function generatePatternQuestion(
     difficulty === 'gentle' ? ['ABAB', 'AABB', 'ASC'] : ['ABAB', 'AABB', 'ASC', 'ABCABC'];
   const kind = pickRandom(kinds, rng);
 
-  const ranksPool: CardRank[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  // Gentle: 7-card sequence & 5 option cards (ranks 1..10).
+  // Challenge: 8-card sequence & 6 option cards (ranks 1..13).
+  const seqLength = difficulty === 'gentle' ? 7 : 8;
+  const maxRank = difficulty === 'gentle' ? 10 : 13;
+  const ranksPool: CardRank[] = Array.from({ length: maxRank }, (_, i) => (i + 1) as CardRank);
   const shuffledRanks = shuffleCards(ranksPool, rng);
 
   let fullRanks: CardRank[] = [];
@@ -42,40 +46,47 @@ export function generatePatternQuestion(
 
   if (kind === 'ABAB') {
     const [a, b] = shuffledRanks;
-    fullRanks = [a, b, a, b, a, b];
+    fullRanks = Array.from({ length: seqLength }, (_, i) => (i % 2 === 0 ? a : b));
     hintLabel = 'A - B - A - B 交替排队';
   } else if (kind === 'AABB') {
     const [a, b] = shuffledRanks;
-    fullRanks = [a, a, b, b, a, a];
+    const cycle = [a, a, b, b];
+    fullRanks = Array.from({ length: seqLength }, (_, i) => cycle[i % cycle.length]);
     hintLabel = '两个一样排在一起 (AA-BB)';
   } else if (kind === 'ASC') {
-    const start = Math.floor(rng() * (difficulty === 'gentle' ? 4 : 5)) + 1;
-    fullRanks = [0, 1, 2, 3, 4, 5].map((d) => (start + d) as CardRank);
+    const maxStart = Math.max(1, maxRank - seqLength + 1);
+    const start = Math.floor(rng() * maxStart) + 1;
+    fullRanks = Array.from({ length: seqLength }, (_, d) => (start + d) as CardRank);
     hintLabel = '数字每次加 1 慢慢长大';
   } else {
     const [a, b, c] = shuffledRanks;
-    fullRanks = [a, b, c, a, b, c];
+    const cycle = [a, b, c];
+    fullRanks = Array.from({ length: seqLength }, (_, i) => cycle[i % cycle.length]);
     hintLabel = '三个一组重复排队 (ABC)';
   }
 
-  const suitsCycle = ['heart', 'spade', 'diamond', 'club'] as const;
   const sequence = fullRanks.map((rank, i) =>
     createCard(
       kind === 'ABAB' || kind === 'AABB'
-        ? suitsCycle[rank % 2 === 0 ? 0 : 1]
-        : suitsCycle[i % 2],
+        ? FOUR_SUITS[rank % 2 === 0 ? 0 : 1]
+        : FOUR_SUITS[i % 2],
       rank,
       `pf${round}-${i}`,
     ),
   );
 
   const missingIndex =
-    difficulty === 'gentle' ? 5 : Math.floor(rng() * 3) + 3; // index 3, 4, or 5
+    difficulty === 'gentle'
+      ? seqLength - 1
+      : Math.floor(rng() * 4) + (seqLength - 4); // index 4..7
   const answerCard = sequence[missingIndex];
 
-  const wrongRanks = shuffledRanks.filter((r) => r !== answerCard.rank).slice(0, difficulty === 'gentle' ? 2 : 3);
+  const distractorCount = difficulty === 'gentle' ? 4 : 5;
+  const wrongRanks = shuffledRanks
+    .filter((r) => r !== answerCard.rank)
+    .slice(0, distractorCount);
   const distractors = wrongRanks.map((r, i) =>
-    createCard(answerCard.suit, r, `pfd${round}-${i}`),
+    createCard(FOUR_SUITS[(i + 1) % FOUR_SUITS.length], r, `pfd${round}-${i}`),
   );
 
   return {
@@ -95,7 +106,7 @@ export function initPatternFindGame(
   return {
     difficulty,
     round: 1,
-    totalRounds: 5,
+    totalRounds: 6,
     question: generatePatternQuestion(difficulty, 1, rng),
     turn: 'baby',
     babyScore: 0,

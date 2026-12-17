@@ -142,6 +142,8 @@ export function Blackjack21GameView({
         state.totalRounds,
         state.babyRoundsWon,
         state.aiRoundsWon,
+        undefined,
+        state.deck,
       ),
     );
     setMood('happy');
@@ -161,8 +163,10 @@ export function Blackjack21GameView({
       />
 
       <section className="flex flex-1 flex-col justify-between gap-4 rounded-3xl border-4 border-pink-200 bg-white/85 p-4 shadow-md sm:p-6">
-        <div className="flex items-center justify-between text-xs font-black text-pink-800 sm:text-sm">
-          <span>🎈 第 {state.round} / {state.totalRounds} 局 · 凑 21 点</span>
+        <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-black text-pink-800 sm:text-sm">
+          <span>
+            🎈 第 {state.round} / {state.totalRounds} 局 · 牌堆剩 {state.deck.length} 张
+          </span>
           <span>目标：尽量接近 21，不能超过 21</span>
         </div>
 
@@ -182,7 +186,12 @@ export function Blackjack21GameView({
           </div>
           <div className="flex flex-wrap gap-2">
             {state.aiCards.map((card) => (
-              <PlayingCard key={card.id} card={card} size="xs" />
+              <PlayingCard
+                key={card.id}
+                card={card}
+                size="xs"
+                badgeText={card.rank >= 11 ? '10点' : undefined}
+              />
             ))}
           </div>
         </div>
@@ -204,7 +213,12 @@ export function Blackjack21GameView({
           <div className="flex flex-wrap gap-2">
             {state.babyCards.map((card) => (
               <div key={card.id} className="animate-card-pop">
-                <PlayingCard card={card} size="sm" showCountDots={difficulty === 'gentle'} />
+                <PlayingCard
+                  card={card}
+                  size="sm"
+                  showCountDots={difficulty === 'gentle'}
+                  badgeText={card.rank >= 11 ? '10点' : undefined}
+                />
               </div>
             ))}
           </div>

@@ -12,6 +12,7 @@ import {
   type NumberCodeState,
 } from '../games/numberCode';
 import { audioEngine } from '../lib/audio';
+import { getRankDisplay, getRankSpeech } from '../lib/deck';
 import type { CardRank, CompanionMood } from '../types/poker';
 import type { GameViewProps } from './types';
 
@@ -29,7 +30,10 @@ export function NumberCodeGameView({
 
   const speakCode = useCallback(
     (code: CardRank[]) => {
-      audioEngine.speak(`数字密码是：${code.join('，')}`, !muted);
+      audioEngine.speak(
+        `数字密码是：${code.map((d) => getRankSpeech(d)).join('，')}`,
+        !muted,
+      );
     },
     [muted],
   );
@@ -38,7 +42,10 @@ export function NumberCodeGameView({
   const [startCode] = useState(() => state.code);
   const [startMuted] = useState(muted);
   useEffect(() => {
-    audioEngine.speak(`数字密码是：${startCode.join('，')}`, !startMuted);
+    audioEngine.speak(
+      `数字密码是：${startCode.map((d) => getRankSpeech(d)).join('，')}`,
+      !startMuted,
+    );
   }, [startCode, startMuted]);
 
   useEffect(() => {
@@ -65,17 +72,18 @@ export function NumberCodeGameView({
     if (correct) {
       setState(nextState);
       audioEngine.playMatch(!muted);
-      audioEngine.speak(String(rank), !muted);
+      audioEngine.speak(getRankSpeech(rank), !muted);
       setMood('cheering');
       if (nextState.status === 'round-won') {
         setMessage(`解锁成功！宝宝率先完成第 ${nextState.round} 轮密码！`);
       } else {
-        setMessage(`点对啦 ${rank}！继续找下一个密码数字！`);
+        setMessage(`点对啦 ${getRankDisplay(rank)}！继续找下一个密码数字！`);
       }
     } else {
       audioEngine.playGentleNope(!muted);
       setMood('thinking');
-      setMessage(`现在要找密码第 ${state.babyProgress + 1} 位的数字 ${state.code[state.babyProgress]} 哦！`);
+      const expected = state.code[state.babyProgress];
+      setMessage(`现在要找密码第 ${state.babyProgress + 1} 位的 ${getRankDisplay(expected)} 哦！`);
     }
   };
 
@@ -125,15 +133,15 @@ export function NumberCodeGameView({
         </div>
 
         {/* Code Display Slots */}
-        <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-violet-200 bg-violet-50/80 p-3.5">
-          <div className="flex items-center gap-2.5 sm:gap-4">
+        <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-violet-200 bg-violet-50/80 p-3">
+          <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-3.5">
             {state.code.map((digit, i) => {
               const unlocked = i < state.babyProgress;
               const isCurrent = i === state.babyProgress;
               return (
                 <div
                   key={`${digit}-${i}`}
-                  className={`flex h-14 w-14 items-center justify-center rounded-2xl border-2 text-2xl font-black transition-all sm:h-16 sm:w-16 sm:text-3xl ${
+                  className={`flex h-11 w-11 items-center justify-center rounded-2xl border-2 text-xl font-black transition-all sm:h-15 sm:w-15 sm:text-3xl ${
                     unlocked
                       ? 'border-emerald-400 bg-emerald-500 text-white shadow-sm'
                       : isCurrent
@@ -141,18 +149,18 @@ export function NumberCodeGameView({
                         : 'border-violet-200 bg-white text-violet-400'
                   }`}
                 >
-                  {digit}
+                  {getRankDisplay(digit)}
                 </div>
               );
             })}
           </div>
           <div className="text-xs font-bold text-violet-700">
-            {COMPANIONS[companion].shortName}进度：{state.aiProgress} / {state.code.length}
+            桌面摊开 {state.babyCards.length} 张牌 · {COMPANIONS[companion].shortName}进度：{state.aiProgress} / {state.code.length}
           </div>
         </div>
 
         {/* Baby Spread Cards */}
-        <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5">
           {state.babyCards.map((card) => {
             const codeIdx = state.code.indexOf(card.rank);
             const alreadyDone = codeIdx !== -1 && codeIdx < state.babyProgress;
@@ -161,10 +169,11 @@ export function NumberCodeGameView({
               <PlayingCard
                 key={card.id}
                 card={card}
-                size="sm"
+                size="xs"
                 dimmed={alreadyDone}
                 highlighted={difficulty === 'gentle' && isTarget && state.status === 'playing'}
                 disabled={alreadyDone || state.status !== 'playing'}
+                badgeText={card.rank >= 11 ? String(card.rank) : undefined}
                 onClick={() => handleTapBabyCard(card.rank)}
               />
             );

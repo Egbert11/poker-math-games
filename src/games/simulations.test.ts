@@ -7,11 +7,11 @@ import { findPondPairs, initEatSmallFishGame } from './eatSmallFish';
 import { applyNextJokerSwap, initFindJokerGame } from './findJoker';
 import { endBabyMakeTenTurn, flipMakeTenCard, initMakeTenGame, stepAiMakeTenTurn } from './makeTen';
 import { initMissingCardGame, startDarkPhase } from './missingCard';
-import { initMultiplesGame, isMultipleRelation } from './multiples';
+import { claimMultiplesSlap, initMultiplesGame, isMultipleRelation, playMultiplesCard } from './multiples';
 import { initNumberCodeGame } from './numberCode';
 import { initNumberDragonGame, stepAiDragon } from './numberDragon';
 import { initPatternFindGame } from './patternFind';
-import { initQuickMathGame } from './quickMath';
+import { answerQuickMath, initQuickMathGame, nextQuickMathRound } from './quickMath';
 import { initTrainGame, playTrainTurn } from './train';
 import type { Difficulty } from '../types/poker';
 
@@ -38,18 +38,40 @@ describe('engine initialisers never hang or throw (any rng, any difficulty)', ()
   for (const [name, rng] of RNGS) {
     for (const difficulty of DIFFICULTIES) {
       it(`${name} / ${difficulty}`, () => {
-        expect(initTrainGame(difficulty, rng).babyHand.length).toBeGreaterThan(0);
-        expect(initBigFishGame(difficulty, rng).babyDeck.length).toBeGreaterThan(0);
-        expect(initNumberDragonGame(difficulty, 'asc', rng).babyPool).toHaveLength(10);
-        expect(initCardSortGame(difficulty, 'two-color', rng).babyQueue.length).toBeGreaterThan(0);
-        expect(initMissingCardGame(difficulty, rng).hiddenCardIds.length).toBeGreaterThanOrEqual(1);
-        expect(initNumberCodeGame(difficulty, rng).code.length).toBeGreaterThanOrEqual(3);
-        expect(initPatternFindGame(difficulty, rng).question.sequence.length).toBeGreaterThan(0);
-        expect(initMakeTenGame(difficulty, 10, rng).tableCards).toHaveLength(4);
-        expect(initQuickMathGame(difficulty, 'classic', rng).question.options.length).toBeGreaterThan(1);
-        expect(findPondPairs(initEatSmallFishGame(difficulty, rng).pond, 1).length).toBeGreaterThanOrEqual(0);
-        expect(initMultiplesGame(difficulty, rng).babyHand.length).toBeGreaterThan(0);
-        expect(initBlackjack21Game(difficulty, rng).deck.length).toBeGreaterThan(0);
+        expect(initTrainGame(difficulty, rng).babyHand).toHaveLength(difficulty === 'gentle' ? 20 : 26);
+        expect(initBigFishGame(difficulty, rng).babyDeck).toHaveLength(difficulty === 'gentle' ? 20 : 26);
+        expect(initNumberDragonGame(difficulty, 'asc', rng).babyPool).toHaveLength(
+          difficulty === 'gentle' ? 16 : 20,
+        );
+        expect(initCardSortGame(difficulty, 'two-color', rng).babyQueue).toHaveLength(
+          difficulty === 'gentle' ? 20 : 40,
+        );
+        expect(initMissingCardGame(difficulty, rng).cards).toHaveLength(
+          difficulty === 'gentle' ? 6 : 8,
+        );
+        expect(initNumberCodeGame(difficulty, rng).babyCards).toHaveLength(
+          difficulty === 'gentle' ? 12 : 18,
+        );
+        expect(initPatternFindGame(difficulty, rng).question.sequence).toHaveLength(
+          difficulty === 'gentle' ? 7 : 8,
+        );
+        expect(initMakeTenGame(difficulty, 10, rng).tableCards).toHaveLength(
+          difficulty === 'gentle' ? 8 : 10,
+        );
+        expect(initQuickMathGame(difficulty, 'classic', rng).totalDeckSize).toBe(
+          difficulty === 'gentle' ? 40 : 52,
+        );
+        const fish = initEatSmallFishGame(difficulty, rng);
+        expect(fish.pond).toHaveLength(difficulty === 'gentle' ? 8 : 12);
+        expect(findPondPairs(fish.pond, fish.targetCard.rank).length).toBeGreaterThanOrEqual(
+          difficulty === 'gentle' ? 3 : 4,
+        );
+        expect(initMultiplesGame(difficulty, rng).babyHand).toHaveLength(
+          difficulty === 'gentle' ? 20 : 26,
+        );
+        expect(initBlackjack21Game(difficulty, rng).deck).toHaveLength(
+          difficulty === 'gentle' ? 36 : 48,
+        );
         for (const speed of ['slow', 'medium', 'fast'] as const) {
           const joker = initFindJokerGame(difficulty, speed, rng);
           for (const [a, b] of joker.swapSteps) {
@@ -103,9 +125,38 @@ describe('full-game simulations terminate with consistent card counts', () => {
       for (let i = 0; i < 50 && state.status === 'playing'; i++) {
         state = stepAiDragon(state);
       }
-      expect(state.aiPlaced.map((c) => c.rank)).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+      const expectedRanks =
+        difficulty === 'gentle'
+          ? [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+          : [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+      expect(state.aiPlaced.map((c) => c.rank)).toEqual(expectedRanks);
       expect(state.status).toBe('finished');
       expect(state.winner).toBe('ai');
+    });
+
+    it(`multiples (${difficulty}) conserves all 40/52 cards through completion`, () => {
+      let state = initMultiplesGame(difficulty, lcg(19));
+      const total = state.babyHand.length + state.aiHand.length;
+      for (let i = 0; i < 300 && state.status === 'playing'; i++) {
+        if (state.activeMatch) {
+          state = claimMultiplesSlap(state, i % 2 === 0 ? 'baby' : 'ai').nextState;
+        } else {
+          state = playMultiplesCard(state, state.turn);
+        }
+      }
+      expect(state.status).toBe('finished');
+      expect(state.track.length + state.babyCollected.length + state.aiCollected.length).toBe(total);
+    });
+
+    it(`quick-math (${difficulty}) deals every card pair in the 40/52 deck`, () => {
+      let state = initQuickMathGame(difficulty, 'classic', lcg(23));
+      for (let i = 0; i < 60 && state.status !== 'finished'; i++) {
+        state = answerQuickMath(state, state.question.answer, 'baby').nextState;
+        state = nextQuickMathRound(state, lcg(i + 100));
+      }
+      expect(state.status).toBe('finished');
+      expect(state.deck).toHaveLength(0);
+      expect(state.babyScore).toBe(difficulty === 'gentle' ? 20 : 26);
     });
 
     it(`card-sort (${difficulty}) AI alone clears its queue`, () => {

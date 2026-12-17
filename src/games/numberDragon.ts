@@ -1,5 +1,5 @@
-import { createCard, shuffleCards } from '../lib/deck';
-import type { CardRank, Difficulty, PokerCard } from '../types/poker';
+import { createCard, FOUR_SUITS, shuffleCards } from '../lib/deck';
+import type { CardRank, Difficulty, PokerCard, Suit } from '../types/poker';
 
 export type DragonDirection = 'asc' | 'desc';
 
@@ -15,23 +15,56 @@ export interface NumberDragonState {
   status: 'playing' | 'finished';
 }
 
+function buildPlayerDragonPool(
+  ranks: readonly CardRank[],
+  extraCount: number,
+  primarySuits: readonly Suit[],
+  prefix: string,
+  rng: () => number,
+): PokerCard[] {
+  const baseCards = ranks.map((r, idx) =>
+    createCard(primarySuits[idx % primarySuits.length], r, `${prefix}${r}`),
+  );
+  const extraRanks = shuffleCards(ranks, rng).slice(0, extraCount);
+  const extraCards = extraRanks.map((r, idx) =>
+    createCard(FOUR_SUITS[(idx + 2) % FOUR_SUITS.length], r, `${prefix}x${idx}_${r}`),
+  );
+  return shuffleCards([...baseCards, ...extraCards], rng);
+}
+
 export function initNumberDragonGame(
   difficulty: Difficulty,
   direction: DragonDirection = 'asc',
   rng: () => number = Math.random,
 ): NumberDragonState {
-  const ranks: CardRank[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  // Gentle: 1..10 dragon with 16 spread cards (dual-suit + extra cards).
+  // Challenge: full 1..13 (A..K) straight with 20 spread cards.
+  const maxRank = difficulty === 'gentle' ? 10 : 13;
+  const extraCount = difficulty === 'gentle' ? 6 : 7;
+  const ranks: CardRank[] = Array.from({ length: maxRank }, (_, i) => (i + 1) as CardRank);
   const targetSequence = direction === 'asc' ? ranks : [...ranks].reverse();
 
-  const babyCards = ranks.map((r) => createCard('heart', r, `b${r}`));
-  const aiCards = ranks.map((r) => createCard('spade', r, `a${r}`));
+  const babyPool = buildPlayerDragonPool(
+    ranks,
+    extraCount,
+    difficulty === 'gentle' ? ['heart', 'diamond'] : FOUR_SUITS,
+    'b',
+    rng,
+  );
+  const aiPool = buildPlayerDragonPool(
+    ranks,
+    extraCount,
+    difficulty === 'gentle' ? ['spade', 'club'] : FOUR_SUITS,
+    'a',
+    rng,
+  );
 
   return {
     difficulty,
     direction,
     targetSequence,
-    babyPool: shuffleCards(babyCards, rng),
-    aiPool: shuffleCards(aiCards, rng),
+    babyPool,
+    aiPool,
     babyPlaced: [],
     aiPlaced: [],
     winner: null,

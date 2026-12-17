@@ -1,5 +1,5 @@
-import { createDeck, shuffleCards } from '../lib/deck';
-import type { Difficulty, PokerCard } from '../types/poker';
+import { createCard, createDeck, FOUR_SUITS, shuffleCards } from '../lib/deck';
+import type { CardRank, Difficulty, PokerCard } from '../types/poker';
 
 export type MakeTenTarget = 5 | 10;
 
@@ -17,24 +17,91 @@ export interface MakeTenState {
   status: 'playing' | 'finished';
 }
 
+export function getMakeTenTableSize(difficulty: Difficulty): number {
+  return difficulty === 'gentle' ? 8 : 10;
+}
+
+function buildMakeTenDeck(
+  difficulty: Difficulty,
+  targetSum: MakeTenTarget,
+  rng: () => number,
+): PokerCard[] {
+  if (targetSum === 5) {
+    // Gentle: 40 pairable cards (1..4 across suits). Challenge: 52 pairable cards.
+    const copies = difficulty === 'gentle' ? 2 : 3;
+    const base = createDeck({
+      minRank: 1,
+      maxRank: 4,
+      suits: FOUR_SUITS,
+      copiesPerCombo: copies,
+      seedPrefix: 'mt5',
+    });
+    const extras: PokerCard[] =
+      difficulty === 'gentle'
+        ? [
+            createCard('heart', 1, 'mt5e1'),
+            createCard('heart', 4, 'mt5e2'),
+            createCard('spade', 2, 'mt5e3'),
+            createCard('spade', 3, 'mt5e4'),
+            createCard('diamond', 1, 'mt5e5'),
+            createCard('diamond', 4, 'mt5e6'),
+            createCard('club', 2, 'mt5e7'),
+            createCard('club', 3, 'mt5e8'),
+          ]
+        : [
+            createCard('heart', 1, 'mt5e1'),
+            createCard('spade', 4, 'mt5e2'),
+            createCard('diamond', 2, 'mt5e3'),
+            createCard('club', 3, 'mt5e4'),
+          ];
+    return shuffleCards([...base, ...extras], rng);
+  }
+
+  // targetSum === 10
+  // Base 36 cards (1..9 x 4 suits) + 4 extra 5s = 40 cleanly pairable cards for Gentle.
+  const base36 = createDeck({
+    minRank: 1,
+    maxRank: 9,
+    suits: FOUR_SUITS,
+    seedPrefix: 'mt10',
+  });
+  const extraFives = FOUR_SUITS.map((suit, idx) =>
+    createCard(suit, 5, `mt10f${idx}`),
+  );
+
+  if (difficulty === 'gentle') {
+    return shuffleCards([...base36, ...extraFives], rng);
+  }
+
+  // Challenge: 52 cleanly pairable cards (40 + 6 complementary pairs = 52)
+  const extraPairsRanks: [CardRank, CardRank][] = [
+    [1, 9],
+    [2, 8],
+    [3, 7],
+    [4, 6],
+    [2, 8],
+    [3, 7],
+  ];
+  const extraChallengeCards: PokerCard[] = [];
+  extraPairsRanks.forEach(([rA, rB], idx) => {
+    const suitA = FOUR_SUITS[idx % FOUR_SUITS.length];
+    const suitB = FOUR_SUITS[(idx + 2) % FOUR_SUITS.length];
+    extraChallengeCards.push(createCard(suitA, rA, `mt10c${idx}a`));
+    extraChallengeCards.push(createCard(suitB, rB, `mt10c${idx}b`));
+  });
+
+  return shuffleCards([...base36, ...extraFives, ...extraChallengeCards], rng);
+}
+
 export function initMakeTenGame(
   difficulty: Difficulty,
   targetSum: MakeTenTarget = 10,
   rng: () => number = Math.random,
 ): MakeTenState {
-  const maxRank = targetSum === 5 ? 4 : 9;
-  const deck = shuffleCards(
-    createDeck({
-      minRank: 1,
-      maxRank,
-      suits: difficulty === 'gentle' ? ['heart', 'spade'] : ['heart', 'spade', 'diamond', 'club'],
-      seedPrefix: 'mt',
-    }),
-    rng,
-  );
-  // Start with 4 cards already visible on the table
-  const initialTable = deck.slice(0, 4);
-  const remainingDeck = deck.slice(4);
+  const deck = buildMakeTenDeck(difficulty, targetSum, rng);
+  const initialCount = getMakeTenTableSize(difficulty);
+  const initialTable = deck.slice(0, initialCount);
+  const remainingDeck = deck.slice(initialCount);
 
   return {
     difficulty,
@@ -77,11 +144,19 @@ export function flipMakeTenCard(state: MakeTenState): MakeTenState {
     };
   }
 
-  const [flipped, ...restDeck] = state.deck;
+  // Flip at least 1 card, and replenish table up to target visible spread (8 or 10)
+  const desiredSize = getMakeTenTableSize(state.difficulty);
+  const drawCount = Math.min(
+    state.deck.length,
+    Math.max(1, desiredSize - state.tableCards.length),
+  );
+  const flippedCards = state.deck.slice(0, drawCount);
+  const restDeck = state.deck.slice(drawCount);
+
   return {
     ...state,
     deck: restDeck,
-    tableCards: [...state.tableCards, flipped],
+    tableCards: [...state.tableCards, ...flippedCards],
     hasFlippedThisTurn: true,
     selectedIds: [],
     lastPairMsg: null,

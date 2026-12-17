@@ -1,4 +1,4 @@
-import { createCard, shuffleCards } from '../lib/deck';
+import { createCard, FOUR_SUITS, shuffleCards } from '../lib/deck';
 import type { CardRank, Difficulty, PokerCard } from '../types/poker';
 
 export interface NumberCodeState {
@@ -16,6 +16,28 @@ export interface NumberCodeState {
   status: 'playing' | 'round-won' | 'finished';
 }
 
+function buildCodeSpread(
+  availableRanks: readonly CardRank[],
+  spreadSize: number,
+  prefix: string,
+  suitOffset: number,
+  rng: () => number,
+): PokerCard[] {
+  const base = availableRanks.map((r, idx) =>
+    createCard(FOUR_SUITS[(idx + suitOffset) % FOUR_SUITS.length], r, `${prefix}${r}`),
+  );
+  const extraNeeded = Math.max(0, spreadSize - base.length);
+  const extraRanks = shuffleCards(availableRanks, rng).slice(0, extraNeeded);
+  const extras = extraRanks.map((r, idx) =>
+    createCard(
+      FOUR_SUITS[(idx + suitOffset + 2) % FOUR_SUITS.length],
+      r,
+      `${prefix}x${idx}_${r}`,
+    ),
+  );
+  return shuffleCards([...base, ...extras], rng);
+}
+
 export function createNumberCodeRound(
   difficulty: Difficulty,
   round: number,
@@ -24,20 +46,17 @@ export function createNumberCodeRound(
   aiScore: number,
   rng: () => number = Math.random,
 ): NumberCodeState {
-  const maxRank = difficulty === 'gentle' ? 6 : 9;
-  const codeLength = difficulty === 'gentle' ? 3 : 4;
+  // Gentle: 12 spread cards (1..10 mixed suits), 3-digit code.
+  // Challenge: 18 spread cards (1..13 A..K mixed suits), 5-digit code.
+  const maxRank = difficulty === 'gentle' ? 10 : 13;
+  const codeLength = difficulty === 'gentle' ? 3 : 5;
+  const spreadSize = difficulty === 'gentle' ? 12 : 18;
   const availableRanks = Array.from({ length: maxRank }, (_, i) => (i + 1) as CardRank);
   const shuffledRanks = shuffleCards(availableRanks, rng);
   const code = shuffledRanks.slice(0, codeLength);
 
-  const babyCards = shuffleCards(
-    availableRanks.map((r) => createCard('heart', r, `ncb${round}-${r}`)),
-    rng,
-  );
-  const aiCards = shuffleCards(
-    availableRanks.map((r) => createCard('spade', r, `nca${round}-${r}`)),
-    rng,
-  );
+  const babyCards = buildCodeSpread(availableRanks, spreadSize, `ncb${round}_`, 0, rng);
+  const aiCards = buildCodeSpread(availableRanks, spreadSize, `nca${round}_`, 1, rng);
 
   return {
     difficulty,
@@ -59,7 +78,7 @@ export function initNumberCodeGame(
   difficulty: Difficulty,
   rng: () => number = Math.random,
 ): NumberCodeState {
-  return createNumberCodeRound(difficulty, 1, 3, 0, 0, rng);
+  return createNumberCodeRound(difficulty, 1, 4, 0, 0, rng);
 }
 
 export function tapNumberCodeCard(

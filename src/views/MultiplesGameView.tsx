@@ -11,6 +11,7 @@ import {
   type MultiplesState,
 } from '../games/multiples';
 import { audioEngine } from '../lib/audio';
+import { getRankSpeech } from '../lib/deck';
 import type { CompanionMood } from '../types/poker';
 import type { GameViewProps } from './types';
 
@@ -49,7 +50,7 @@ export function MultiplesGameView({
         const played = next.track[next.track.length - 1];
         if (played) {
           audioEngine.playFlip(!muted);
-          audioEngine.speak(String(played.rank), !muted);
+          audioEngine.speak(getRankSpeech(played.rank), !muted);
         }
         if (next.activeMatch) {
           setMood('surprised');
@@ -93,7 +94,7 @@ export function MultiplesGameView({
     const played = next.track[next.track.length - 1];
     if (played) {
       audioEngine.playFlip(!muted);
-      audioEngine.speak(String(played.rank), !muted);
+      audioEngine.speak(getRankSpeech(played.rank), !muted);
     }
     if (next.activeMatch) {
       setMood('surprised');
@@ -144,7 +145,7 @@ export function MultiplesGameView({
         </div>
 
         {/* Track */}
-        <div className="flex min-h-[155px] flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/60 p-3">
+        <div className="flex min-h-[155px] flex-wrap items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-teal-300 bg-teal-50/60 p-2.5 sm:gap-2 sm:p-3">
           {state.track.length === 0 ? (
             <span className="text-sm font-bold text-teal-700">桌面空空的，宝宝先出一张牌吧！</span>
           ) : (
@@ -156,9 +157,10 @@ export function MultiplesGameView({
                 <div key={card.id} className="animate-card-pop">
                   <PlayingCard
                     card={card}
-                    size="sm"
+                    size={state.track.length > 8 ? 'xs' : 'sm'}
                     highlighted={inMatch}
                     showCountDots={difficulty === 'gentle'}
+                    badgeText={card.rank >= 11 ? String(card.rank) : undefined}
                   />
                 </div>
               );

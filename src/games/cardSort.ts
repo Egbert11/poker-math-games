@@ -22,14 +22,20 @@ export function initCardSortGame(
   rng: () => number = Math.random,
 ): CardSortState {
   const mode: SortMode = sortMode ?? (difficulty === 'gentle' ? 'two-color' : 'four-suit');
-  const count = difficulty === 'gentle' ? 8 : 12;
+  // Gentle: one 40-card deck split in two stacks of 20 each.
+  // Challenge: every player sorts their own full 40-card stack (80 cards on the table in total).
+  const count = difficulty === 'gentle' ? 20 : 40;
 
-  const baseDeck = shuffleCards(
-    createDeck({ minRank: 1, maxRank: 10, seedPrefix: 'cs' }),
-    rng,
-  );
-  const babyQueue = baseDeck.slice(0, count);
-  const aiQueue = baseDeck.slice(count, count * 2);
+  let babyQueue: PokerCard[];
+  let aiQueue: PokerCard[];
+  if (difficulty === 'gentle') {
+    const baseDeck = shuffleCards(createDeck({ minRank: 1, maxRank: 10, seedPrefix: 'cs' }), rng);
+    babyQueue = baseDeck.slice(0, count);
+    aiQueue = baseDeck.slice(count, count * 2);
+  } else {
+    babyQueue = shuffleCards(createDeck({ minRank: 1, maxRank: 10, seedPrefix: 'csb' }), rng);
+    aiQueue = shuffleCards(createDeck({ minRank: 1, maxRank: 10, seedPrefix: 'csa' }), rng);
+  }
 
   return {
     difficulty,

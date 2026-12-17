@@ -122,7 +122,7 @@ export function QuickMathGameView({
             </button>
           </div>
           <span className="text-xs font-black text-amber-800">
-            第 {state.round} / {state.totalRounds} 轮
+            第 {state.round} / {state.totalRounds} 轮 · 牌堆剩 {state.deck.length} 张
           </span>
         </div>
 
@@ -131,16 +131,17 @@ export function QuickMathGameView({
           <div className="rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-700">
             {q.operator === '+' ? '❤️ 红牌算加法（合起来）' : '🖤 黑牌算减法（大数减小数）'}
           </div>
-          <div className="flex items-center justify-center gap-3 sm:gap-5">
+          <div className="flex items-center justify-center gap-2 sm:gap-4">
             <PlayingCard
               card={{
                 ...q.babyCard,
                 rank: q.leftNum as typeof q.babyCard.rank,
               }}
-              size="md"
+              size="sm"
               showCountDots={difficulty === 'gentle'}
+              badgeText={q.leftNum >= 11 ? String(q.leftNum) : undefined}
             />
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-3xl font-black text-amber-700">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-2xl font-black text-amber-700 sm:h-12 sm:w-12 sm:text-3xl">
               {q.operator}
             </span>
             <PlayingCard
@@ -148,11 +149,12 @@ export function QuickMathGameView({
                 ...q.aiCard,
                 rank: q.rightNum as typeof q.aiCard.rank,
               }}
-              size="md"
+              size="sm"
               showCountDots={difficulty === 'gentle'}
+              badgeText={q.rightNum >= 11 ? String(q.rightNum) : undefined}
             />
-            <span className="text-3xl font-black text-slate-400">=</span>
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-4 border-dashed border-amber-400 bg-amber-50 text-3xl font-black text-amber-600">
+            <span className="text-2xl font-black text-slate-400 sm:text-3xl">=</span>
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-4 border-dashed border-amber-400 bg-amber-50 text-2xl font-black text-amber-600 sm:h-16 sm:w-16 sm:text-3xl">
               {state.status === 'round-result' ? q.answer : '?'}
             </div>
           </div>

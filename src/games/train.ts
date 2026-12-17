@@ -24,16 +24,9 @@ export function initTrainGame(
   difficulty: Difficulty,
   rng: () => number = Math.random,
 ): TrainGameState {
-  const maxRank = difficulty === 'gentle' ? 6 : 10;
-  const deck = shuffleCards(
-    createDeck({
-      minRank: 1,
-      maxRank,
-      suits: difficulty === 'gentle' ? ['heart', 'spade', 'diamond'] : ['heart', 'spade', 'diamond', 'club'],
-      seedPrefix: 'tr',
-    }),
-    rng,
-  );
+  // Gentle: 40 cards (1-10 x 4 suits, 20 each). Challenge: full 52 cards (1-K x 4 suits, 26 each).
+  const maxRank = difficulty === 'gentle' ? 10 : 13;
+  const deck = shuffleCards(createDeck({ minRank: 1, maxRank, seedPrefix: 'tr' }), rng);
   const half = Math.floor(deck.length / 2);
   return {
     difficulty,

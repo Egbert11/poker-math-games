@@ -97,7 +97,7 @@ export function TrainGameView({
 
       {/* Train Track */}
       <section className="flex flex-1 flex-col justify-between rounded-3xl border-4 border-orange-200 bg-white/85 p-3.5 shadow-md sm:p-5">
-        <div className="mb-2 flex items-center justify-between text-xs font-black text-orange-800 sm:text-sm">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-xs font-black text-orange-800 sm:text-sm">
           <span className="inline-flex items-center gap-1.5">
             <TrainFront className="h-5 w-5 text-orange-500" aria-hidden="true" />
             <span>小火车轨道（当前 {state.track.length} 节车厢）</span>
@@ -108,7 +108,7 @@ export function TrainGameView({
           </span>
         </div>
 
-        <div className="flex min-h-[156px] flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-orange-200 bg-orange-50/70 p-3 sm:min-h-[180px]">
+        <div className="flex min-h-[156px] flex-wrap items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-orange-200 bg-orange-50/70 p-2.5 sm:min-h-[180px] sm:gap-2 sm:p-3.5">
           {state.track.length === 0 ? (
             <div className="text-center text-sm font-bold text-orange-700/75">
               🚂 轨道空空的，宝宝先发车吧！
@@ -116,16 +116,18 @@ export function TrainGameView({
           ) : (
             state.track.map((card, idx) => {
               const isLatest = idx === state.track.length - 1;
+              const cardSize = state.track.length > 8 ? 'xs' : 'sm';
               return (
                 <div key={card.id} className="animate-card-pop flex items-center gap-1">
                   <PlayingCard
                     card={card}
-                    size="sm"
+                    size={cardSize}
                     highlighted={isLatest}
                     showCountDots={difficulty === 'gentle'}
+                    badgeText={card.rank >= 11 ? String(card.rank) : undefined}
                   />
                   {idx < state.track.length - 1 ? (
-                    <span className="text-lg font-black text-orange-300" aria-hidden="true">
+                    <span className="text-sm font-black text-orange-300 sm:text-lg" aria-hidden="true">
                       -
                     </span>
                   ) : null}

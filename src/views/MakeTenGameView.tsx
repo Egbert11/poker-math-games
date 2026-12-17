@@ -144,15 +144,15 @@ export function MakeTenGameView({
         </div>
 
         {/* Table Cards */}
-        <div className="flex min-h-[168px] flex-wrap items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-lime-300 bg-lime-50/70 p-3 sm:gap-3">
+        <div className="flex min-h-[168px] flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-lime-300 bg-lime-50/70 p-2.5 sm:gap-2.5 sm:p-3">
           {state.tableCards.length === 0 ? (
-            <span className="text-sm font-bold text-lime-700">桌面空啦，翻一张新牌吧！</span>
+            <span className="text-sm font-bold text-lime-700">桌面空啦，翻牌补上新扑克吧！</span>
           ) : (
             state.tableCards.map((card) => (
               <div key={card.id} className="animate-card-pop">
                 <PlayingCard
                   card={card}
-                  size="sm"
+                  size={state.tableCards.length > 10 ? 'xs' : 'sm'}
                   selected={state.selectedIds.includes(card.id)}
                   highlighted={hintIds.has(card.id)}
                   showCountDots={difficulty === 'gentle'}
@@ -171,7 +171,7 @@ export function MakeTenGameView({
             disabled={state.turn !== 'baby' || state.hasFlippedThisTurn || state.deck.length === 0}
             className="min-h-[50px] cursor-pointer rounded-2xl border-2 border-b-4 border-sky-500 border-b-sky-600 bg-sky-500 px-5 py-2.5 text-base font-black text-white shadow-sm active:translate-y-0.5 active:border-b-2 disabled:cursor-not-allowed disabled:opacity-45"
           >
-            🃏 翻一张牌（剩 {state.deck.length}）
+            🃏 翻牌补桌（剩 {state.deck.length} 张）
           </button>
 
           <button

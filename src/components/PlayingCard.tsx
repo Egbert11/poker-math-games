@@ -272,7 +272,7 @@ export function PlayingCard({
       }`}
     >
       {/* Top-left rank & suit */}
-      <div className={`flex items-center justify-between leading-none ${colorText}`}>
+      <div className={`flex shrink-0 items-center justify-between leading-none ${colorText}`}>
         <div className="flex flex-col items-center">
           <span className={`font-black tracking-tight ${RANK_TEXT_CLASSES[size]}`}>
             {rankLabel}
@@ -285,9 +285,9 @@ export function PlayingCard({
       </div>
 
       {/* Center visual */}
-      <div className="flex flex-1 items-center justify-center px-0.5">
+      <div className="flex min-h-0 flex-1 items-center justify-center px-0.5">
         {card.rank >= 11 ? (
-          <div className={size === 'xs' ? 'h-10 w-10' : size === 'sm' ? 'h-12 w-12 sm:h-14 sm:w-14' : 'h-14 w-14 sm:h-20 sm:w-20'}>
+          <div className={size === 'xs' ? 'h-8 w-8' : size === 'sm' ? 'h-10 w-10 sm:h-12 sm:w-12' : 'h-12 w-12 sm:h-16 sm:w-16'}>
             <FaceCharacterIllustration rank={card.rank} />
           </div>
         ) : showCountDots && card.rank <= 6 && size !== 'xs' ? (
@@ -330,7 +330,7 @@ export function PlayingCard({
       </div>
 
       {/* Bottom-right mini mirror */}
-      <div className={`flex items-center justify-end leading-none ${colorText}`}>
+      <div className={`flex shrink-0 items-center justify-end leading-none ${colorText}`}>
         <span className="text-[11px] font-extrabold opacity-75 sm:text-xs">{rankLabel}</span>
       </div>
 

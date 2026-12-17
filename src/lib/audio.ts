@@ -4,6 +4,13 @@ class PokerAudioEngine {
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     if (!this.ctx) {
+      if (
+        typeof navigator !== 'undefined' &&
+        'userActivation' in navigator &&
+        !navigator.userActivation.hasBeenActive
+      ) {
+        return null;
+      }
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;

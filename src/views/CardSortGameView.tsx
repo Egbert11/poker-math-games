@@ -128,10 +128,26 @@ export function CardSortGameView({
 
         {/* Active Card to Sort */}
         <div className="flex flex-col items-center justify-center gap-2">
-          <span className="text-xs font-black text-slate-500">当前要分类的牌</span>
+          <span className="text-xs font-black text-slate-500">
+            当前要分类的牌（还剩 {state.babyQueue.length} 张待整理）
+          </span>
           {currentCard ? (
-            <div key={currentCard.id} className="animate-card-pop">
-              <PlayingCard card={currentCard} size="lg" />
+            <div className="relative flex items-center justify-center py-1">
+              {state.babyQueue.length > 2 ? (
+                <div
+                  aria-hidden="true"
+                  className="absolute translate-x-2.5 translate-y-2 rounded-3xl border-2 border-slate-300 bg-rose-100 h-36 w-24 sm:h-40 sm:w-28"
+                />
+              ) : null}
+              {state.babyQueue.length > 1 ? (
+                <div
+                  aria-hidden="true"
+                  className="absolute translate-x-1.5 translate-y-1 rounded-3xl border-2 border-slate-300 bg-white h-36 w-24 sm:h-40 sm:w-28"
+                />
+              ) : null}
+              <div key={currentCard.id} className="animate-card-pop relative z-10">
+                <PlayingCard card={currentCard} size="lg" />
+              </div>
             </div>
           ) : (
             <div className="flex h-36 w-24 items-center justify-center rounded-3xl border-2 border-dashed border-emerald-300 bg-emerald-50 text-sm font-black text-emerald-700">

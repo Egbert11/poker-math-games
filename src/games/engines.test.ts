@@ -74,9 +74,13 @@ import { createCard } from '../lib/deck';
 const fixedRng = () => 0.4;
 
 describe('13 poker math game engines', () => {
-  it('1. train: plays turns and captures cards between matching ranks', () => {
+  it('1. train: deals 40/52 cards, plays turns, and captures cards between matching ranks', () => {
     let state = initTrainGame('gentle', fixedRng);
-    expect(state.babyHand.length).toBe(state.aiHand.length);
+    expect(state.babyHand).toHaveLength(20);
+    expect(state.aiHand).toHaveLength(20);
+    const challengeState = initTrainGame('challenge', fixedRng);
+    expect(challengeState.babyHand).toHaveLength(26);
+    expect(challengeState.aiHand).toHaveLength(26);
     // Construct deterministic capture scenario
     state = {
       ...state,
@@ -93,8 +97,13 @@ describe('13 poker math game engines', () => {
     expect(afterAi.status).toBe('finished');
   });
 
-  it('2. big-fish: compares ranks and handles tie-breakers', () => {
+  it('2. big-fish: deals 40/52 cards, compares ranks, and handles tie-breakers', () => {
     let state = initBigFishGame('gentle', fixedRng);
+    expect(state.babyDeck).toHaveLength(20);
+    expect(state.aiDeck).toHaveLength(20);
+    const challengeState = initBigFishGame('challenge', fixedRng);
+    expect(challengeState.babyDeck).toHaveLength(26);
+    expect(challengeState.aiDeck).toHaveLength(26);
     state = {
       ...state,
       babyDeck: [createCard('heart', 5, 'b1'), createCard('heart', 9, 'b2')],
@@ -111,8 +120,10 @@ describe('13 poker math game engines', () => {
     expect(winState.status).toBe('finished');
   });
 
-  it('3. number-dragon: supports ascending & descending completion and AI pacing', () => {
+  it('3. number-dragon: supports 1-10 (16 pool) & 1-13 (20 pool) ascending/descending dragons', () => {
     let asc = initNumberDragonGame('gentle', 'asc', fixedRng);
+    expect(asc.targetSequence).toHaveLength(10);
+    expect(asc.babyPool).toHaveLength(16);
     expect(getNextNeededRank(asc, 'baby')).toBe(1);
     const wrong = placeDragonCard(asc, 'baby', asc.babyPool.find((c) => c.rank === 5)!.id);
     expect(wrong.correct).toBe(false);
@@ -125,9 +136,11 @@ describe('13 poker math game engines', () => {
     expect(asc.winner).toBe('baby');
 
     let desc = initNumberDragonGame('challenge', 'desc', fixedRng);
-    expect(getNextNeededRank(desc, 'ai')).toBe(10);
+    expect(desc.targetSequence).toHaveLength(13);
+    expect(desc.babyPool).toHaveLength(20);
+    expect(getNextNeededRank(desc, 'ai')).toBe(13);
     desc = stepAiDragon(desc);
-    expect(desc.aiPlaced[0].rank).toBe(10);
+    expect(desc.aiPlaced[0].rank).toBe(13);
   });
 
   it('4. card-sort: validates two-color and four-suit sorting', () => {
@@ -136,6 +149,8 @@ describe('13 poker math game engines', () => {
     expect(doesCardMatchBasket(createCard('club', 2), 'club', 'four-suit')).toBe(true);
 
     let state = initCardSortGame('gentle', 'two-color', fixedRng);
+    expect(state.babyQueue).toHaveLength(20);
+    expect(initCardSortGame('challenge', 'four-suit', fixedRng).babyQueue).toHaveLength(40);
     const top = state.babyQueue[0];
     const correctBasket = top.suit === 'heart' || top.suit === 'diamond' ? 'red' : 'black';
     const wrongBasket = correctBasket === 'red' ? 'black' : 'red';
@@ -153,10 +168,16 @@ describe('13 poker math game engines', () => {
     expect(aiStep.aiSortedCount).toBe(1);
   });
 
-  it('5. missing-card: runs memorize -> dark -> guess and detective scoring', () => {
+  it('5. missing-card: lays out 6/8 cards with 6/8 choices and scores detective turns', () => {
     const init = initMissingCardGame('gentle', fixedRng);
+    expect(init.cards).toHaveLength(6);
+    expect(init.choices).toHaveLength(6);
     expect(init.hiddenCardIds).toHaveLength(1);
+    const challengeInit = initMissingCardGame('challenge', fixedRng);
+    expect(challengeInit.cards).toHaveLength(8);
+    expect(challengeInit.choices).toHaveLength(8);
     const dark = startDarkPhase(init, fixedRng);
+    expect(dark.choices).toHaveLength(6);
     expect(dark.phase).toBe('dark');
     const guessPhase = { ...dark, phase: 'guess' as const };
     const result = submitMissingGuess(guessPhase, dark.hiddenCardIds[0]);
@@ -174,9 +195,13 @@ describe('13 poker math game engines', () => {
     expect(aiResolved.aiScore).toBe(1);
   });
 
-  it('6. number-code: tracks sequence progress for baby and AI', () => {
+  it('6. number-code: spreads 12/18 cards and tracks sequence progress for baby and AI', () => {
     let state = initNumberCodeGame('gentle', fixedRng);
     expect(state.code).toHaveLength(3);
+    expect(state.babyCards).toHaveLength(12);
+    const challengeCode = initNumberCodeGame('challenge', fixedRng);
+    expect(challengeCode.code).toHaveLength(5);
+    expect(challengeCode.babyCards).toHaveLength(18);
     const wrongDigit = ([1, 2, 3, 4, 5, 6] as const).find((d) => d !== state.code[0])!;
     expect(tapNumberCodeCard(state, 'baby', wrongDigit).correct).toBe(false);
 
@@ -190,9 +215,13 @@ describe('13 poker math game engines', () => {
     expect(aiState.aiProgress).toBe(1);
   });
 
-  it('7. pattern-find: generates valid pattern questions and scores answers', () => {
+  it('7. pattern-find: generates 7/8-card pattern rows with 5/6 options and scores answers', () => {
     let state = initPatternFindGame('gentle', fixedRng);
-    expect(state.question.sequence).toHaveLength(6);
+    expect(state.question.sequence).toHaveLength(7);
+    expect(state.question.options).toHaveLength(5);
+    const challengePattern = initPatternFindGame('challenge', fixedRng);
+    expect(challengePattern.question.sequence).toHaveLength(8);
+    expect(challengePattern.question.options).toHaveLength(6);
     const answered = answerPatternQuestion(state, state.question.answerCard.id, 'baby');
     expect(answered.lastCorrect).toBe(true);
     expect(answered.babyScore).toBe(1);
@@ -204,8 +233,14 @@ describe('13 poker math game engines', () => {
     expect(aiAnswered.aiScore).toBe(1);
   });
 
-  it('8. make-ten: supports target 10 & target 5 pairing and AI turns', () => {
+  it('8. make-ten: uses 40/52-card decks with 8/10 visible table cards and replenishes on flip', () => {
     let state = initMakeTenGame('gentle', 5, fixedRng);
+    expect(state.tableCards).toHaveLength(8);
+    expect(state.tableCards.length + state.deck.length).toBe(40);
+    const challengeTen = initMakeTenGame('challenge', 10, fixedRng);
+    expect(challengeTen.tableCards).toHaveLength(10);
+    expect(challengeTen.tableCards.length + challengeTen.deck.length).toBe(52);
+
     state = {
       ...state,
       tableCards: [createCard('heart', 2, 'm1'), createCard('spade', 3, 'm2')],
@@ -218,15 +253,20 @@ describe('13 poker math game engines', () => {
     expect(secondSelect.nextState.babyCollected).toHaveLength(2);
 
     const flipped = flipMakeTenCard(secondSelect.nextState);
-    expect(flipped.tableCards).toHaveLength(1);
+    expect(flipped.tableCards).toHaveLength(8);
     const aiTurnState = endBabyMakeTenTurn(flipped);
     expect(aiTurnState.turn).toBe('ai');
     const afterAi = stepAiMakeTenTurn(aiTurnState, fixedRng);
     expect(afterAi.turn).toBe('baby');
   });
 
-  it('9. quick-math: validates add-only & classic red+/black- math rounds', () => {
+  it('9. quick-math: deals from 40/52-card draw decks for add-only & classic red+/black- rounds', () => {
+    const gentleState = initQuickMathGame('gentle', 'add-only', fixedRng);
+    expect(gentleState.totalDeckSize).toBe(40);
+    expect(gentleState.deck).toHaveLength(38);
     const state = initQuickMathGame('challenge', 'classic', fixedRng);
+    expect(state.totalDeckSize).toBe(52);
+    expect(state.deck).toHaveLength(50);
     const wrongAns = state.question.options.find((o) => o !== state.question.answer)!;
     expect(answerQuickMath(state, wrongAns, 'baby').correct).toBe(false);
 
@@ -238,8 +278,13 @@ describe('13 poker math game engines', () => {
     expect(next.round).toBe(2);
   });
 
-  it('10. eat-small-fish: guarantees solvable pond pairs and consumes pairs', () => {
+  it('10. eat-small-fish: deals 8/12-card solvable ponds from 40/52-card decks', () => {
     const state = initEatSmallFishGame('gentle', fixedRng);
+    expect(state.pond).toHaveLength(8);
+    expect(state.pond.length + 1 + state.deck.length).toBe(40);
+    const challengeFish = initEatSmallFishGame('challenge', fixedRng);
+    expect(challengeFish.pond).toHaveLength(12);
+    expect(challengeFish.pond.length + 1 + challengeFish.deck.length).toBe(52);
     const pairs = findPondPairs(state.pond, state.targetCard.rank);
     expect(pairs.length).toBeGreaterThanOrEqual(1);
 
@@ -254,9 +299,11 @@ describe('13 poker math game engines', () => {
     expect(afterAi.turn).toBe('baby');
   });
 
-  it('11. find-joker: tracks joker across swaps and scores guesses', () => {
+  it('11. find-joker: lays out 4/6 cards, tracks joker across swaps, and scores guesses', () => {
     let state = initFindJokerGame('gentle', 'slow', fixedRng);
-    expect(state.slots).toHaveLength(3);
+    expect(state.slots).toHaveLength(4);
+    expect(state.swapSteps).toHaveLength(5);
+    expect(initFindJokerGame('challenge', 'medium', fixedRng).slots).toHaveLength(6);
     state = { ...state, phase: 'shuffling' };
     while (state.phase === 'shuffling') {
       state = applyNextJokerSwap(state);
@@ -274,6 +321,9 @@ describe('13 poker math game engines', () => {
     expect(isMultipleRelation(4, 5)).toBeNull();
 
     let state = initMultiplesGame('gentle', fixedRng);
+    expect(state.babyHand).toHaveLength(20);
+    expect(state.aiHand).toHaveLength(20);
+    expect(initMultiplesGame('challenge', fixedRng).babyHand).toHaveLength(26);
     state = {
       ...state,
       babyHand: [createCard('heart', 2, 'mp1'), createCard('heart', 6, 'mp3')],
@@ -293,6 +343,10 @@ describe('13 poker math game engines', () => {
 
   it('13. blackjack-21: calculates sums, detects bust (>21), and resolves round', () => {
     let state = initBlackjack21Game('gentle', fixedRng);
+    expect(state.babyCards).toHaveLength(2);
+    expect(state.aiCards).toHaveLength(2);
+    expect(state.deck).toHaveLength(36);
+    expect(initBlackjack21Game('challenge', fixedRng).deck).toHaveLength(48);
     state = {
       ...state,
       deck: [createCard('heart', 10, 'bj1'), createCard('spade', 10, 'bj2')],

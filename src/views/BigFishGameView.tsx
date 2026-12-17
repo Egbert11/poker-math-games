@@ -73,7 +73,7 @@ export function BigFishGameView({
       />
 
       <section className="flex flex-1 flex-col justify-between rounded-3xl border-4 border-sky-200 bg-white/85 p-4 shadow-md sm:p-6">
-        <div className="flex items-center justify-between text-xs font-black text-sky-800 sm:text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-black text-sky-800 sm:text-sm">
           <span className="inline-flex items-center gap-1.5">
             <Fish className="h-5 w-5 text-sky-500" aria-hidden="true" />
             <span>
@@ -102,6 +102,7 @@ export function BigFishGameView({
                   size="lg"
                   highlighted={state.roundWinner === 'baby'}
                   showCountDots={difficulty === 'gentle'}
+                  badgeText={state.babyCard.rank >= 11 ? String(state.babyCard.rank) : undefined}
                 />
               </div>
             ) : (
@@ -116,7 +117,7 @@ export function BigFishGameView({
                 <div className="h-3 w-full overflow-hidden rounded-full bg-sky-200">
                   <div
                     className="h-full rounded-full bg-sky-500 transition-all"
-                    style={{ width: `${(state.babyCard.rank / 13) * 100}%` }}
+                    style={{ width: `${(state.babyCard.rank / 10) * 100}%` }}
                   />
                 </div>
               </div>
@@ -148,6 +149,7 @@ export function BigFishGameView({
                   size="lg"
                   highlighted={state.roundWinner === 'ai'}
                   showCountDots={difficulty === 'gentle'}
+                  badgeText={state.aiCard.rank >= 11 ? String(state.aiCard.rank) : undefined}
                 />
               </div>
             ) : (
@@ -162,7 +164,7 @@ export function BigFishGameView({
                 <div className="h-3 w-full overflow-hidden rounded-full bg-amber-200">
                   <div
                     className="h-full rounded-full bg-amber-500 transition-all"
-                    style={{ width: `${(state.aiCard.rank / 13) * 100}%` }}
+                    style={{ width: `${(state.aiCard.rank / 10) * 100}%` }}
                   />
                 </div>
               </div>

@@ -151,12 +151,12 @@ export function FindJokerGameView({
             ))}
           </div>
           <span className="text-xs font-black text-amber-800">
-            第 {state.round} / {state.totalRounds} 轮
+            第 {state.round} / {state.totalRounds} 轮 · {state.slots.length} 张牌阵
           </span>
         </div>
 
         {/* Card Slots */}
-        <div className="flex min-h-[180px] flex-wrap items-center justify-center gap-3 sm:gap-5">
+        <div className="flex min-h-[180px] flex-wrap items-center justify-center gap-2.5 sm:gap-4">
           {state.slots.map((card, idx) => {
             const isFaceDown = state.phase === 'shuffling' || state.phase === 'guess';
             const isSwapping =
@@ -174,7 +174,7 @@ export function FindJokerGameView({
               >
                 <PlayingCard
                   card={card}
-                  size="md"
+                  size={state.slots.length > 4 ? 'sm' : 'md'}
                   faceDown={isFaceDown}
                   highlighted={
                     (state.phase === 'memorize' || state.phase === 'reveal') && isJoker

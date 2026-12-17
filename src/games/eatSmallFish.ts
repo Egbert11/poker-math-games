@@ -1,8 +1,9 @@
-import { createCard, pickRandom, shuffleCards } from '../lib/deck';
-import type { CardRank, Difficulty, PokerCard } from '../types/poker';
+import { createDeck, shuffleCards } from '../lib/deck';
+import type { Difficulty, PokerCard } from '../types/poker';
 
 export interface EatSmallFishState {
   difficulty: Difficulty;
+  deck: PokerCard[];
   round: number;
   totalRounds: number;
   targetCard: PokerCard;
@@ -13,6 +14,10 @@ export interface EatSmallFishState {
   turn: 'baby' | 'ai';
   lastEatenText: string | null;
   status: 'playing' | 'finished';
+}
+
+export function getPondSize(difficulty: Difficulty): number {
+  return difficulty === 'gentle' ? 8 : 12;
 }
 
 export function findPondPairs(pond: readonly PokerCard[], target: number): [string, string][] {
@@ -27,45 +32,98 @@ export function findPondPairs(pond: readonly PokerCard[], target: number): [stri
   return pairs;
 }
 
+function buildFishDeck(difficulty: Difficulty, seedRound: number, rng: () => number): PokerCard[] {
+  // Gentle: full 40-card deck (1-10 x 4 suits). Challenge: full 52-card deck (1-13 x 4 suits).
+  const maxRank = difficulty === 'gentle' ? 10 : 13;
+  return shuffleCards(createDeck({ minRank: 1, maxRank, seedPrefix: `ef${seedRound}_` }), rng);
+}
+
+function extractDisjointPairs(
+  cards: readonly PokerCard[],
+  targetRank: number,
+  maxPairs: number,
+): { pairCards: PokerCard[]; remaining: PokerCard[] } {
+  const used = new Set<string>();
+  const pairCards: PokerCard[] = [];
+
+  for (let i = 0; i < cards.length && pairCards.length < maxPairs * 2; i++) {
+    if (used.has(cards[i].id)) continue;
+    for (let j = i + 1; j < cards.length; j++) {
+      if (used.has(cards[j].id)) continue;
+      if (cards[i].rank + cards[j].rank === targetRank) {
+        used.add(cards[i].id);
+        used.add(cards[j].id);
+        pairCards.push(cards[i], cards[j]);
+        break;
+      }
+    }
+  }
+
+  const remaining = cards.filter((c) => !used.has(c.id));
+  return { pairCards, remaining };
+}
+
 export function generateFishRoundPond(
   difficulty: Difficulty,
   round: number,
   rng: () => number = Math.random,
-): { targetCard: PokerCard; pond: PokerCard[] } {
-  const targetRank = (
-    difficulty === 'gentle'
-      ? Math.floor(rng() * 4) + 4 // 4..7
-      : Math.floor(rng() * 5) + 6 // 6..10
-  ) as CardRank;
+  existingDeck?: readonly PokerCard[],
+): { targetCard: PokerCard; pond: PokerCard[]; remainingDeck: PokerCard[] } {
+  const pondSize = getPondSize(difficulty);
+  const minTarget = difficulty === 'gentle' ? 5 : 7;
+  const maxTarget = difficulty === 'gentle' ? 10 : 13;
+  const minRequiredPairs = difficulty === 'gentle' ? 3 : 4;
 
-  const suits = ['heart', 'diamond', 'spade', 'club'] as const;
-  const targetCard = createCard(pickRandom([...suits], rng), targetRank, `ef-t${round}`);
+  let workingDeck =
+    existingDeck && existingDeck.length >= pondSize + 6
+      ? [...existingDeck]
+      : [
+          ...(existingDeck ?? []),
+          ...buildFishDeck(difficulty, round, rng),
+        ];
 
-  // Guarantee at least 2 valid pairs summing to targetRank
-  const pondCards: PokerCard[] = [];
-  const possibleFirsts: number[] = [];
-  for (let a = 1; a < targetRank; a++) {
-    if (targetRank - a >= 1) possibleFirsts.push(a);
+  let chosenTargetIdx = -1;
+  for (let idx = 0; idx < workingDeck.length; idx++) {
+    const cand = workingDeck[idx];
+    if (cand.rank < minTarget || cand.rank > maxTarget) continue;
+    const poolWithoutTarget = workingDeck.filter((_, i) => i !== idx);
+    const { pairCards } = extractDisjointPairs(poolWithoutTarget, cand.rank, minRequiredPairs);
+    if (pairCards.length >= minRequiredPairs * 2) {
+      chosenTargetIdx = idx;
+      break;
+    }
   }
-  const chosenA = pickRandom(possibleFirsts, rng);
-  const chosenB = targetRank - chosenA;
-  pondCards.push(createCard('heart', chosenA as CardRank, `ef-${round}-p1`));
-  pondCards.push(createCard('diamond', chosenB as CardRank, `ef-${round}-p2`));
 
-  const chosenC = pickRandom(possibleFirsts, rng);
-  const chosenD = targetRank - chosenC;
-  pondCards.push(createCard('spade', chosenC as CardRank, `ef-${round}-p3`));
-  pondCards.push(createCard('club', chosenD as CardRank, `ef-${round}-p4`));
-
-  // Add 2 extra filler cards
-  for (let k = 0; k < 2; k++) {
-    const fillerRank = (Math.floor(rng() * (targetRank - 1)) + 1) as CardRank;
-    pondCards.push(createCard(suits[k % suits.length], fillerRank, `ef-${round}-f${k}`));
+  if (chosenTargetIdx === -1) {
+    workingDeck = [...buildFishDeck(difficulty, round + 10, rng), ...workingDeck];
+    chosenTargetIdx = workingDeck.findIndex(
+      (c) => c.rank >= minTarget && c.rank <= maxTarget,
+    );
+    if (chosenTargetIdx === -1) chosenTargetIdx = 0;
   }
+
+  const targetCard = workingDeck[chosenTargetIdx];
+  const poolWithoutTarget = workingDeck.filter((_, i) => i !== chosenTargetIdx);
+  const { pairCards, remaining } = extractDisjointPairs(
+    poolWithoutTarget,
+    targetCard.rank,
+    minRequiredPairs,
+  );
+
+  const fillerNeeded = Math.max(0, pondSize - pairCards.length);
+  // Prefer smaller-than-target fish for pond fillers so "small fish" look natural to kids
+  const smallerFirst = [
+    ...remaining.filter((c) => c.rank < targetCard.rank),
+    ...remaining.filter((c) => c.rank >= targetCard.rank),
+  ];
+  const fillers = smallerFirst.slice(0, fillerNeeded);
+  const fillerIdSet = new Set(fillers.map((c) => c.id));
+  const remainingDeck = remaining.filter((c) => !fillerIdSet.has(c.id));
 
   return {
     targetCard,
-    pond: shuffleCards(pondCards, rng),
+    pond: shuffleCards([...pairCards, ...fillers], rng),
+    remainingDeck,
   };
 }
 
@@ -73,11 +131,18 @@ export function initEatSmallFishGame(
   difficulty: Difficulty,
   rng: () => number = Math.random,
 ): EatSmallFishState {
-  const { targetCard, pond } = generateFishRoundPond(difficulty, 1, rng);
+  const initialDeck = buildFishDeck(difficulty, 1, rng);
+  const { targetCard, pond, remainingDeck } = generateFishRoundPond(
+    difficulty,
+    1,
+    rng,
+    initialDeck,
+  );
   return {
     difficulty,
+    deck: remainingDeck,
     round: 1,
-    totalRounds: 4,
+    totalRounds: 5,
     targetCard,
     pond,
     selectedIds: [],
@@ -100,9 +165,17 @@ function advancePondIfNeeded(
     return { ...state, status: 'finished' };
   }
   const nextRound = state.round + 1;
-  const { targetCard, pond } = generateFishRoundPond(state.difficulty, nextRound, rng);
+  // Recycle leftover un-eaten small fish back into the draw deck before dealing the next pond
+  const combinedDeck = shuffleCards([...state.deck, ...state.pond], rng);
+  const { targetCard, pond, remainingDeck } = generateFishRoundPond(
+    state.difficulty,
+    nextRound,
+    rng,
+    combinedDeck,
+  );
   return {
     ...state,
+    deck: remainingDeck,
     round: nextRound,
     targetCard,
     pond,

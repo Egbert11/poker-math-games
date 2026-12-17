@@ -36,20 +36,24 @@ export function initBlackjackRound(
   babyRoundsWon: number,
   aiRoundsWon: number,
   rng: () => number = Math.random,
+  existingDeck?: readonly PokerCard[],
 ): Blackjack21State {
-  const maxRank = difficulty === 'gentle' ? 9 : 13;
-  const deck = shuffleCards(
-    createDeck({ minRank: 1, maxRank, seedPrefix: `bj${round}` }),
-    rng,
-  );
-  const babyCards = [deck[0]];
-  const aiCards = [deck[1]];
+  // Gentle: full 40-card shoe (1-10 x 4 suits). Challenge: full 52-card shoe (1-13 x 4 suits).
+  const maxRank = difficulty === 'gentle' ? 10 : 13;
+  const shoe =
+    existingDeck && existingDeck.length >= 12
+      ? [...existingDeck]
+      : shuffleCards(createDeck({ minRank: 1, maxRank, seedPrefix: `bj${round}_` }), rng);
+
+  // Deal 2 starting cards to each player (max starting sum = 20, never busts on deal)
+  const babyCards = [shoe[0], shoe[2]];
+  const aiCards = [shoe[1], shoe[3]];
 
   return {
     difficulty,
     round,
     totalRounds,
-    deck: deck.slice(2),
+    deck: shoe.slice(4),
     babyCards,
     aiCards,
     babyTotal: sumPoints21(babyCards),
@@ -70,7 +74,8 @@ export function initBlackjack21Game(
   difficulty: Difficulty,
   rng: () => number = Math.random,
 ): Blackjack21State {
-  return initBlackjackRound(difficulty, 1, 3, 0, 0, rng);
+  const totalRounds = difficulty === 'gentle' ? 5 : 6;
+  return initBlackjackRound(difficulty, 1, totalRounds, 0, 0, rng);
 }
 
 function resolveBlackjackRound(state: Blackjack21State): Blackjack21State {

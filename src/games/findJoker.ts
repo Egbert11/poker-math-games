@@ -1,4 +1,4 @@
-import { createCard, shuffleCards } from '../lib/deck';
+import { createCard, FOUR_SUITS, shuffleCards } from '../lib/deck';
 import type { CardRank, Difficulty, PokerCard } from '../types/poker';
 
 export type JokerSpeed = 'slow' | 'medium' | 'fast';
@@ -29,21 +29,36 @@ export function createJokerRound(
   aiScore: number,
   rng: () => number = Math.random,
 ): FindJokerState {
-  const slotCount = difficulty === 'gentle' ? 3 : 4;
-  const decoyRanks = shuffleCards<CardRank>([2, 3, 5, 7, 8, 9], rng).slice(0, slotCount - 1);
-  const suits = ['spade', 'heart', 'club', 'diamond'] as const;
+  // Gentle: 4 cards laid out. Challenge: 6 cards laid out.
+  const slotCount = difficulty === 'gentle' ? 4 : 6;
+  const candidateRanks: CardRank[] =
+    difficulty === 'gentle'
+      ? [1, 2, 3, 5, 6, 8, 9, 10]
+      : [1, 3, 5, 7, 9, 10, 11, 12, 13];
+  const decoyRanks = shuffleCards<CardRank>(candidateRanks, rng).slice(0, slotCount - 1);
   const joker = createCard('joker', 14, `fj${round}`);
 
   const rawSlots = shuffleCards(
     [
       joker,
-      ...decoyRanks.map((r, i) => createCard(suits[i % suits.length], r, `fjd${round}-${i}`)),
+      ...decoyRanks.map((r, i) => createCard(FOUR_SUITS[i % FOUR_SUITS.length], r, `fjd${round}-${i}`)),
     ],
     rng,
   );
 
+  // Richer swap choreography for expanded card rows
   const swapCount =
-    speed === 'slow' ? 3 : speed === 'medium' ? 5 : 7;
+    difficulty === 'gentle'
+      ? speed === 'slow'
+        ? 5
+        : speed === 'medium'
+          ? 7
+          : 9
+      : speed === 'slow'
+        ? 6
+        : speed === 'medium'
+          ? 8
+          : 11;
   const swapSteps: [number, number][] = [];
   let prevPairKey = '';
   for (let s = 0; s < swapCount; s++) {
@@ -82,7 +97,7 @@ export function initFindJokerGame(
   rng: () => number = Math.random,
 ): FindJokerState {
   const defaultSpeed: JokerSpeed = speed ?? (difficulty === 'gentle' ? 'slow' : 'medium');
-  return createJokerRound(difficulty, defaultSpeed, 1, 4, 0, 0, rng);
+  return createJokerRound(difficulty, defaultSpeed, 1, 6, 0, 0, rng);
 }
 
 export function applyNextJokerSwap(state: FindJokerState): FindJokerState {

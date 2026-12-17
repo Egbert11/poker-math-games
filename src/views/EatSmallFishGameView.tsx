@@ -104,7 +104,7 @@ export function EatSmallFishGameView({
             </div>
             <div>
               <div className="text-xs font-black text-cyan-800">
-                第 {state.round} / {state.totalRounds} 池 · 目标大鱼
+                第 {state.round} / {state.totalRounds} 池 · 牌堆还剩 {state.deck.length} 张
               </div>
               <div className="text-sm font-bold text-cyan-900">
                 找两张小鱼牌相加 = <strong className="text-xl text-orange-600">{state.targetCard.rank}</strong>
@@ -116,23 +116,25 @@ export function EatSmallFishGameView({
             size="sm"
             highlighted
             showCountDots={difficulty === 'gentle'}
+            badgeText={state.targetCard.rank >= 11 ? String(state.targetCard.rank) : undefined}
           />
         </div>
 
         {/* Little Pond */}
-        <div>
+        <div className="flex flex-1 flex-col justify-center">
           <p className="mb-2 text-center text-xs font-black text-cyan-800">
-            🌊 小池塘里的小鱼牌（点选 2 张）：
+            🌊 小池塘里现有 {state.pond.length} 条小鱼牌（点选 2 张凑成 {state.targetCard.rank}）：
           </p>
-          <div className="flex min-h-[160px] flex-wrap items-center justify-center gap-2.5 rounded-3xl border-2 border-dashed border-cyan-300 bg-sky-50/75 p-4 sm:gap-4">
+          <div className="flex min-h-[180px] flex-wrap items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-cyan-300 bg-sky-50/75 p-3 sm:gap-3 sm:p-5">
             {state.pond.map((card) => (
               <div key={card.id} className="animate-card-pop">
                 <PlayingCard
                   card={card}
-                  size="md"
+                  size="sm"
                   selected={state.selectedIds.includes(card.id)}
                   highlighted={hintIds.has(card.id)}
                   showCountDots={difficulty === 'gentle'}
+                  badgeText={card.rank >= 11 ? String(card.rank) : undefined}
                   onClick={() => handleSelectFish(card.id)}
                 />
               </div>

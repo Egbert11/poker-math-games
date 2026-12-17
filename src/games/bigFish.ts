@@ -19,23 +19,9 @@ export function initBigFishGame(
   difficulty: Difficulty,
   rng: () => number = Math.random,
 ): BigFishState {
-  const maxRank = difficulty === 'gentle' ? 9 : 13;
-  const suits =
-    difficulty === 'gentle'
-      ? (['heart', 'spade'] as const)
-      : (['heart', 'spade', 'diamond', 'club'] as const);
-  const deck = shuffleCards(
-    createDeck({
-      minRank: 1,
-      maxRank,
-      suits: [...suits],
-      seedPrefix: 'bf',
-    }),
-    rng,
-  );
-  // Keep rounds brisk and engaging for kids (16 cards total in gentle, 24 in challenge)
-  const cap = difficulty === 'gentle' ? 16 : 24;
-  const trimmed = deck.slice(0, Math.min(cap, deck.length - (deck.length % 2)));
+  // Gentle: 40 cards (1-10 x 4 suits, 20 each). Challenge: full 52 cards (1-K x 4 suits, 26 each).
+  const maxRank = difficulty === 'gentle' ? 10 : 13;
+  const trimmed = shuffleCards(createDeck({ minRank: 1, maxRank, seedPrefix: 'bf' }), rng);
   const half = trimmed.length / 2;
 
   return {

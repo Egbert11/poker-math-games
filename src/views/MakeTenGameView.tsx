@@ -1,0 +1,204 @@
+import { useEffect, useRef, useState } from 'react';
+import { CompanionBar } from '../components/CompanionBar';
+import { PlayingCard } from '../components/PlayingCard';
+import { ResultModal } from '../components/ResultModal';
+import { COMPANIONS } from '../data/gamesCatalog';
+import {
+  endBabyMakeTenTurn,
+  findValidMakeTenPairs,
+  flipMakeTenCard,
+  initMakeTenGame,
+  selectMakeTenCard,
+  stepAiMakeTenTurn,
+  type MakeTenState,
+  type MakeTenTarget,
+} from '../games/makeTen';
+import { audioEngine } from '../lib/audio';
+import type { CompanionMood } from '../types/poker';
+import type { GameViewProps } from './types';
+
+export function MakeTenGameView({
+  difficulty,
+  companion,
+  muted,
+  onFinishGame,
+  onBackToLobby,
+}: GameViewProps) {
+  const [targetSum, setTargetSum] = useState<MakeTenTarget>(10);
+  const [state, setState] = useState<MakeTenState>(() => initMakeTenGame(difficulty, targetSum));
+  const [mood, setMood] = useState<CompanionMood>('happy');
+  const [message, setMessage] = useState('先翻一张牌，再找两张加起来等于 10 的牌收走！');
+  const recordedRef = useRef(false);
+
+  const switchTarget = (nextTarget: MakeTenTarget) => {
+    setTargetSum(nextTarget);
+    setState(initMakeTenGame(difficulty, nextTarget));
+    setMood('happy');
+    setMessage(`找出两张相加等于 ${nextTarget} 的扑克牌！`);
+    recordedRef.current = false;
+  };
+
+  useEffect(() => {
+    if (state.status === 'finished' && !recordedRef.current) {
+      recordedRef.current = true;
+      const b = state.babyCollected.length;
+      const a = state.aiCollected.length;
+      onFinishGame(b > a ? 3 : b === a ? 2 : 1);
+      audioEngine.playVictory(!muted);
+    }
+  }, [state.status, state.babyCollected.length, state.aiCollected.length, muted, onFinishGame]);
+
+  useEffect(() => {
+    if (state.status !== 'playing' || state.turn !== 'ai') return;
+    const timer = window.setTimeout(() => {
+      setState((prev) => {
+        const next = stepAiMakeTenTurn(prev);
+        if (next.lastPairMsg) {
+          audioEngine.playMatch(!muted);
+          setMood('cheering');
+          setMessage(`${COMPANIONS[companion].shortName}凑出了 ${next.lastPairMsg}！轮到宝宝啦！`);
+        } else {
+          audioEngine.playFlip(!muted);
+          setMood('happy');
+          setMessage(`${COMPANIONS[companion].shortName}翻了一张牌，轮到宝宝啦！`);
+        }
+        return next;
+      });
+    }, 1150);
+    return () => window.clearTimeout(timer);
+  }, [state.status, state.turn, companion, muted]);
+
+  const validPairs = findValidMakeTenPairs(state.tableCards, state.targetSum);
+  const hintIds = new Set(difficulty === 'gentle' && validPairs.length > 0 ? validPairs[0] : []);
+
+  const handleFlip = () => {
+    if (state.status !== 'playing' || state.turn !== 'baby' || state.hasFlippedThisTurn) return;
+    audioEngine.unlock();
+    audioEngine.playFlip(!muted);
+    const next = flipMakeTenCard(state);
+    setState(next);
+    const pairsNow = findValidMakeTenPairs(next.tableCards, next.targetSum);
+    setMessage(
+      pairsNow.length > 0
+        ? `桌上有能凑成 ${next.targetSum} 的牌哦！快点选两张收走！`
+        : '暂时没有凑成一对，点“换伙伴翻牌”吧～',
+    );
+  };
+
+  const handleCardClick = (cardId: string) => {
+    if (state.status !== 'playing' || state.turn !== 'baby') return;
+    audioEngine.unlock();
+    const { nextState, matched, invalidPair } = selectMakeTenCard(state, cardId);
+    setState(nextState);
+    if (matched) {
+      audioEngine.playMatch(!muted);
+      audioEngine.speak(`太棒了！${nextState.lastPairMsg}`, !muted);
+      setMood('cheering');
+      setMessage(`凑对成功！${nextState.lastPairMsg}！还能继续凑或换伙伴翻牌！`);
+    } else if (invalidPair) {
+      audioEngine.playGentleNope(!muted);
+      setMood('thinking');
+      setMessage(`这两张加起来不是 ${state.targetSum} 哦，再换两张试试！`);
+    } else {
+      audioEngine.playTap(!muted);
+    }
+  };
+
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-3">
+      <CompanionBar
+        companion={companion}
+        mood={mood}
+        message={message}
+        babyScore={state.babyCollected.length}
+        aiScore={state.aiCollected.length}
+        scoreUnit="张"
+        activeTurn={state.status === 'playing' ? state.turn : null}
+      />
+
+      <section className="flex flex-1 flex-col justify-between gap-3 rounded-3xl border-4 border-lime-300 bg-white/85 p-4 shadow-md sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex rounded-full border-2 border-lime-300 bg-lime-50 p-0.5">
+            <button
+              type="button"
+              onClick={() => switchTarget(5)}
+              className={`min-h-[36px] cursor-pointer rounded-full px-3 text-xs font-black ${
+                targetSum === 5 ? 'bg-lime-600 text-white' : 'text-lime-900'
+              }`}
+            >
+              🌱 凑 5（低龄）
+            </button>
+            <button
+              type="button"
+              onClick={() => switchTarget(10)}
+              className={`min-h-[36px] cursor-pointer rounded-full px-3 text-xs font-black ${
+                targetSum === 10 ? 'bg-lime-600 text-white' : 'text-lime-900'
+              }`}
+            >
+              🎯 凑 10（经典）
+            </button>
+          </div>
+          <span className="text-xs font-black text-lime-900">
+            牌堆还剩 {state.deck.length} 张 · 桌上可凑 {validPairs.length} 对
+          </span>
+        </div>
+
+        {/* Table Cards */}
+        <div className="flex min-h-[168px] flex-wrap items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-lime-300 bg-lime-50/70 p-3 sm:gap-3">
+          {state.tableCards.length === 0 ? (
+            <span className="text-sm font-bold text-lime-700">桌面空啦，翻一张新牌吧！</span>
+          ) : (
+            state.tableCards.map((card) => (
+              <div key={card.id} className="animate-card-pop">
+                <PlayingCard
+                  card={card}
+                  size="sm"
+                  selected={state.selectedIds.includes(card.id)}
+                  highlighted={hintIds.has(card.id)}
+                  showCountDots={difficulty === 'gentle'}
+                  onClick={() => handleCardClick(card.id)}
+                />
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Actions */}
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={handleFlip}
+            disabled={state.turn !== 'baby' || state.hasFlippedThisTurn || state.deck.length === 0}
+            className="min-h-[50px] cursor-pointer rounded-2xl border-2 border-b-4 border-sky-500 border-b-sky-600 bg-sky-500 px-5 py-2.5 text-base font-black text-white shadow-sm active:translate-y-0.5 active:border-b-2 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            🃏 翻一张牌（剩 {state.deck.length}）
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              audioEngine.unlock();
+              audioEngine.playTap(!muted);
+              setState((prev) => endBabyMakeTenTurn(prev));
+            }}
+            disabled={state.turn !== 'baby' || (!state.hasFlippedThisTurn && state.deck.length > 0)}
+            className="min-h-[50px] cursor-pointer rounded-2xl border-2 border-b-4 border-amber-400 border-b-amber-500 bg-amber-400 px-5 py-2.5 text-base font-black text-amber-950 shadow-sm active:translate-y-0.5 active:border-b-2 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            👉 换{COMPANIONS[companion].shortName}翻牌
+          </button>
+        </div>
+      </section>
+
+      <ResultModal
+        open={state.status === 'finished'}
+        gameTitle={`凑${targetSum}游戏`}
+        babyScore={state.babyCollected.length}
+        aiScore={state.aiCollected.length}
+        scoreUnit="张"
+        companion={companion}
+        onReplay={() => switchTarget(targetSum)}
+        onBackToLobby={onBackToLobby}
+      />
+    </div>
+  );
+}

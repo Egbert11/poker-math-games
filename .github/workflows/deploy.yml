@@ -1,0 +1,62 @@
+name: Build and Deploy to Server
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests and lint
+        run: |
+          npm test
+          npm run lint
+
+      - name: Build production bundle
+        env:
+          VITE_BASE_PATH: ${{ vars.VITE_BASE_PATH || '/' }}
+        run: npm run build
+
+      - name: Deploy dist to cloud server via SSH
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SERVER_DEPLOY_PATH: ${{ secrets.SERVER_DEPLOY_PATH }}
+        run: |
+          if [ -z "$SERVER_HOST" ] || [ -z "$SERVER_USER" ] || [ -z "$SERVER_SSH_KEY" ] || [ -z "$SERVER_DEPLOY_PATH" ]; then
+            echo "Server secrets not configured yet. Skipping deployment step."
+            exit 0
+          fi
+
+          if [ "$SERVER_DEPLOY_PATH" = "/" ] || [ "$SERVER_DEPLOY_PATH" = "/root" ]; then
+            echo "Refusing unsafe deploy path: $SERVER_DEPLOY_PATH"
+            exit 1
+          fi
+
+          SSH_PORT="${SERVER_PORT:-22}"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SERVER_SSH_KEY" | tr -d '\r' | sed '1s/^\xEF\xBB\xBF//' > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keygen -l -f ~/.ssh/id_deploy
+          ssh-keyscan -p "$SSH_PORT" -H "$SERVER_HOST" >> ~/.ssh/known_hosts
+
+          tar -czf - -C dist . | ssh -p "$SSH_PORT" -i ~/.ssh/id_deploy "$SERVER_USER@$SERVER_HOST" \
+            "mkdir -p '$SERVER_DEPLOY_PATH' && find '$SERVER_DEPLOY_PATH' -mindepth 1 -maxdepth 1 -exec rm -rf {} + && tar -xzf - -C '$SERVER_DEPLOY_PATH'"

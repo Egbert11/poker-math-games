@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="55%" stop-color="#fed7aa"/>
+      <stop offset="100%" stop-color="#bae6fd"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g transform="rotate(-10 210 265)">
+    <rect x="115" y="120" width="190" height="260" rx="28" fill="#ffffff" stroke="#fb923c" stroke-width="12"/>
+    <text x="152" y="182" font-size="54" font-weight="900" font-family="system-ui, sans-serif" fill="#ef4444">10</text>
+    <path d="M210 296 C210 296 156 254 156 220 C156 198 176 184 196 196 C204 201 208 208 210 212 C212 208 216 201 224 196 C244 184 264 198 264 220 C264 254 210 296 210 296 Z" fill="#ef4444"/>
+  </g>
+  <g transform="rotate(10 302 255)">
+    <rect x="212" y="132" width="190" height="260" rx="28" fill="#ffffff" stroke="#0284c7" stroke-width="12"/>
+    <text x="246" y="192" font-size="56" font-weight="900" font-family="system-ui, sans-serif" fill="#0f172a">5</text>
+    <path d="M308 214 L344 258 L308 302 L272 258 Z" fill="#f59e0b"/>
+    <circle cx="308" cy="258" r="14" fill="#fef08a"/>
+  </g>
+</svg>

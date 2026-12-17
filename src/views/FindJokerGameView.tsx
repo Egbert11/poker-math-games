@@ -1,3 +1,4 @@
+import { useGameTimer } from '../lib/useSafeTimers';
 import { Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { CompanionBar } from '../components/CompanionBar';
@@ -45,24 +46,17 @@ export function FindJokerGameView({
     }
   }, [state.phase, state.babyScore, state.aiScore, muted, onFinishGame]);
 
-  // Step through swap animation
-  useEffect(() => {
-    if (state.phase !== 'shuffling') return;
-    const stepMs = speed === 'slow' ? 880 : speed === 'medium' ? 560 : 340;
-    const timer = window.setTimeout(() => {
-      audioEngine.playFlip(!muted);
-      setState((prev) => {
-        const next = applyNextJokerSwap(prev);
-        if (next.phase === 'guess') {
-          audioEngine.speak('停！猜猜大王在哪一张？', !muted);
-          setMood('thinking');
-          setMessage('停下啦！宝宝快点出大王藏在哪张牌后面！');
-        }
-        return next;
-      });
-    }, stepMs);
-    return () => window.clearTimeout(timer);
-  }, [state.phase, state.currentSwapStep, speed, muted]);
+  const stepMs = speed === 'slow' ? 880 : speed === 'medium' ? 560 : 340;
+  useGameTimer(state.phase === 'shuffling' ? stepMs : null, () => {
+    audioEngine.playFlip(!muted);
+    const next = applyNextJokerSwap(state);
+    setState(next);
+    if (next.phase === 'guess') {
+      audioEngine.speak('停！猜猜大王在哪一张？', !muted);
+      setMood('thinking');
+      setMessage('停下啦！宝宝快点出大王藏在哪张牌后面！');
+    }
+  }, state.currentSwapStep);
 
   const activeSwapPair =
     state.phase === 'shuffling' && state.currentSwapStep < state.swapSteps.length
@@ -98,7 +92,7 @@ export function FindJokerGameView({
     }
   };
 
-  const handleNextRound = () => {
+  useGameTimer(state.phase === 'reveal' ? 880 : null, () => {
     if (state.round >= state.totalRounds) {
       setState((prev) => ({ ...prev, phase: 'finished' }));
       return;
@@ -114,7 +108,7 @@ export function FindJokerGameView({
     setState(next);
     setMood('happy');
     setMessage('新一轮！先记住大王在哪一张，然后开始换位！');
-  };
+  });
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-3">
@@ -141,6 +135,7 @@ export function FindJokerGameView({
               <button
                 key={opt.id}
                 type="button"
+                disabled={state.phase !== 'memorize'}
                 onClick={() => resetSpeed(opt.id)}
                 className={`min-h-[36px] cursor-pointer rounded-full px-3 text-xs font-black ${
                   speed === opt.id ? 'bg-amber-500 text-white' : 'text-amber-900'
@@ -169,21 +164,21 @@ export function FindJokerGameView({
               <div
                 key={card.id}
                 className={`flex flex-col items-center gap-1.5 transition-transform duration-300 ${
-                  isSwapping ? '-translate-y-3 scale-105' : ''
+                  isSwapping ? '-translate-y-3 scale-105' : state.phase === 'reveal' ? 'animate-card-flip' : ''
                 }`}
               >
                 <PlayingCard
                   card={card}
-                  size={state.slots.length > 4 ? 'sm' : 'md'}
+                  size="sm"
                   faceDown={isFaceDown}
                   highlighted={
-                    (state.phase === 'memorize' || state.phase === 'reveal') && isJoker
+                    !isFaceDown && isJoker
                   }
-                  selected={babyPicked}
+                  selected={babyPicked && !isJoker}
                   onClick={state.phase === 'guess' ? () => handlePickSlot(idx) : undefined}
                   ariaLabel={`第 ${idx + 1} 号位置`}
                 />
-                <div className="flex min-h-[20px] items-center gap-1 text-[11px] font-black">
+                <div className="flex min-h-[44px] flex-col items-center gap-1 text-[11px] font-black">
                   {state.phase === 'reveal' && babyPicked ? (
                     <span className="rounded-full bg-sky-500 px-2 py-0.5 text-white">👦 宝宝选</span>
                   ) : null}
@@ -214,13 +209,9 @@ export function FindJokerGameView({
               正在交换位置（{state.currentSwapStep + 1} / {state.swapSteps.length}）…
             </div>
           ) : state.phase === 'reveal' ? (
-            <button
-              type="button"
-              onClick={handleNextRound}
-              className="min-h-[52px] cursor-pointer rounded-2xl border-2 border-b-4 border-emerald-500 border-b-emerald-600 bg-emerald-500 px-8 py-2.5 text-base font-black text-white shadow-md active:translate-y-0.5 active:border-b-2"
-            >
-              {state.round >= state.totalRounds ? '🎉 查看成绩' : '下一轮 →'}
-            </button>
+            <div role="status" className="text-center text-lg font-black text-amber-800">
+              大王在第 {state.slots.findIndex((card) => card.id === state.jokerCardId) + 1} 张！
+            </div>
           ) : (
             <p className="text-sm font-black text-sky-700">👆 点击上面你认为藏着大王的牌！</p>
           )}

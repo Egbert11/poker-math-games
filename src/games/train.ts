@@ -3,6 +3,14 @@ import type { Difficulty, PokerCard } from '../types/poker';
 
 export type PlayerRole = 'baby' | 'ai';
 
+export interface TrainPendingCapture {
+  actor: PlayerRole;
+  playedCard: PokerCard;
+  startIndex: number;
+  endIndex: number;
+  capturedCount: number;
+}
+
 export interface TrainGameState {
   difficulty: Difficulty;
   babyHand: PokerCard[];
@@ -11,6 +19,7 @@ export interface TrainGameState {
   babyCollected: PokerCard[];
   aiCollected: PokerCard[];
   turn: PlayerRole;
+  pendingCapture: TrainPendingCapture | null;
   lastAction: {
     actor: PlayerRole;
     playedCard: PokerCard;
@@ -36,13 +45,23 @@ export function initTrainGame(
     babyCollected: [],
     aiCollected: [],
     turn: 'baby',
+    pendingCapture: null,
     lastAction: null,
     status: 'playing',
   };
 }
 
-export function playTrainTurn(state: TrainGameState, actor: PlayerRole): TrainGameState {
-  if (state.status !== 'playing' || state.turn !== actor) return state;
+/**
+ * Step 1: Places the actor's top card visibly onto the end of the train track.
+ * If it matches an earlier card on the track, records `pendingCapture` without removing cards yet.
+ */
+export function placeTrainCardOnTrack(
+  state: TrainGameState,
+  actor: PlayerRole,
+): TrainGameState {
+  if (state.status !== 'playing' || state.turn !== actor || state.pendingCapture !== null) {
+    return state;
+  }
 
   const hand = actor === 'baby' ? state.babyHand : state.aiHand;
   if (hand.length === 0) {
@@ -55,25 +74,34 @@ export function playTrainTurn(state: TrainGameState, actor: PlayerRole): TrainGa
 
   const [playedCard, ...restHand] = hand;
   const matchIdx = state.track.findIndex((c) => c.rank === playedCard.rank);
-  const nextTrackRaw = [...state.track, playedCard];
-
-  let nextTrack = nextTrackRaw;
-  let captured: PokerCard[] = [];
-  let matchedIndices: [number, number] | null = null;
-
-  if (matchIdx !== -1) {
-    const endIdx = nextTrackRaw.length - 1;
-    captured = nextTrackRaw.slice(matchIdx, endIdx + 1);
-    nextTrack = nextTrackRaw.slice(0, matchIdx);
-    matchedIndices = [matchIdx, endIdx];
-  }
+  const nextTrack = [...state.track, playedCard];
 
   const nextBabyHand = actor === 'baby' ? restHand : state.babyHand;
   const nextAiHand = actor === 'ai' ? restHand : state.aiHand;
-  const nextBabyCollected =
-    actor === 'baby' ? [...state.babyCollected, ...captured] : state.babyCollected;
-  const nextAiCollected =
-    actor === 'ai' ? [...state.aiCollected, ...captured] : state.aiCollected;
+
+  if (matchIdx !== -1) {
+    const endIdx = nextTrack.length - 1;
+    const capturedCount = endIdx - matchIdx + 1;
+    return {
+      ...state,
+      babyHand: nextBabyHand,
+      aiHand: nextAiHand,
+      track: nextTrack,
+      pendingCapture: {
+        actor,
+        playedCard,
+        startIndex: matchIdx,
+        endIndex: endIdx,
+        capturedCount,
+      },
+      lastAction: {
+        actor,
+        playedCard,
+        matchedIndices: [matchIdx, endIdx],
+        capturedCount,
+      },
+    };
+  }
 
   const bothEmpty = nextBabyHand.length === 0 && nextAiHand.length === 0;
   const nextActor: PlayerRole = actor === 'baby' ? 'ai' : 'baby';
@@ -84,15 +112,59 @@ export function playTrainTurn(state: TrainGameState, actor: PlayerRole): TrainGa
     babyHand: nextBabyHand,
     aiHand: nextAiHand,
     track: nextTrack,
-    babyCollected: nextBabyCollected,
-    aiCollected: nextAiCollected,
+    pendingCapture: null,
     turn: bothEmpty ? actor : nextActorHand.length > 0 ? nextActor : actor,
     lastAction: {
       actor,
       playedCard,
-      matchedIndices,
-      capturedCount: captured.length,
+      matchedIndices: null,
+      capturedCount: 0,
     },
     status: bothEmpty ? 'finished' : 'playing',
   };
+}
+
+/**
+ * Step 2: Sweeps the highlighted `pendingCapture` range from the track into the actor's pile.
+ */
+export function resolveTrainCapture(state: TrainGameState): TrainGameState {
+  if (!state.pendingCapture) return state;
+
+  const { actor, playedCard, startIndex, endIndex, capturedCount } = state.pendingCapture;
+  const captured = state.track.slice(startIndex, endIndex + 1);
+  const nextTrack = state.track.slice(0, startIndex);
+
+  const nextBabyCollected =
+    actor === 'baby' ? [...state.babyCollected, ...captured] : state.babyCollected;
+  const nextAiCollected =
+    actor === 'ai' ? [...state.aiCollected, ...captured] : state.aiCollected;
+
+  const bothEmpty = state.babyHand.length === 0 && state.aiHand.length === 0;
+  const nextActor: PlayerRole = actor === 'baby' ? 'ai' : 'baby';
+  const nextActorHand = nextActor === 'baby' ? state.babyHand : state.aiHand;
+
+  return {
+    ...state,
+    track: nextTrack,
+    babyCollected: nextBabyCollected,
+    aiCollected: nextAiCollected,
+    pendingCapture: null,
+    turn: bothEmpty ? actor : nextActorHand.length > 0 ? nextActor : actor,
+    lastAction: {
+      actor,
+      playedCard,
+      matchedIndices: [startIndex, endIndex],
+      capturedCount,
+    },
+    status: bothEmpty ? 'finished' : 'playing',
+  };
+}
+
+/**
+ * Convenience single-step helper (places card and immediately resolves any capture).
+ */
+export function playTrainTurn(state: TrainGameState, actor: PlayerRole): TrainGameState {
+  if (state.pendingCapture) return state;
+  const placed = placeTrainCardOnTrack(state, actor);
+  return placed.pendingCapture ? resolveTrainCapture(placed) : placed;
 }

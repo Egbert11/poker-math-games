@@ -1,3 +1,4 @@
+import { useGameTimer } from '../lib/useSafeTimers';
 import { Eye, Moon, Sun } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { CompanionBar } from '../components/CompanionBar';
@@ -37,42 +38,30 @@ export function MissingCardGameView({
     }
   }, [state.phase, state.babyScore, state.aiScore, muted, onFinishGame]);
 
-  // Auto wake up after dark phase
-  useEffect(() => {
-    if (state.phase !== 'dark') return;
-    const timer = window.setTimeout(() => {
-      audioEngine.playFlip(!muted);
-      audioEngine.speak('天亮了！猜猜谁不见了？', !muted);
-      setState((prev) => ({ ...prev, phase: 'guess' }));
-      setMessage(
-        state.detective === 'baby'
-          ? '天亮啦！快从下面点出不见的那张牌！'
-          : `${COMPANIONS[companion].shortName}睁开眼啦，正在猜少了哪张牌…`,
-      );
-    }, 1450);
-    return () => window.clearTimeout(timer);
-  }, [state.phase, state.detective, companion, muted]);
+  useGameTimer(state.phase === 'dark' ? 1450 : null, () => {
+    audioEngine.playFlip(!muted);
+    audioEngine.speak('天亮了！猜猜谁不见了？', !muted);
+    setState({ ...state, phase: 'guess' });
+    setMessage(
+      state.detective === 'baby'
+        ? '天亮啦！快从下面点出不见的那张牌！'
+        : `${COMPANIONS[companion].shortName}睁开眼啦，正在猜少了哪张牌…`,
+    );
+  });
 
-  // When AI is detective, let AI guess after a short pause
-  useEffect(() => {
-    if (state.phase !== 'guess' || state.detective !== 'ai') return;
-    const timer = window.setTimeout(() => {
-      setState((prev) => {
-        const resolved = resolveAiGuess(prev);
-        if (resolved.lastRoundCorrect) {
-          audioEngine.playMatch(!muted);
-          setMood('cheering');
-          setMessage(`${COMPANIONS[companion].shortName}猜对啦！小侦探眼力真好！`);
-        } else {
-          audioEngine.playGentleNope(!muted);
-          setMood('surprised');
-          setMessage(`哈哈！${COMPANIONS[companion].shortName}猜错啦，宝宝出题太厉害！`);
-        }
-        return resolved;
-      });
-    }, 1200);
-    return () => window.clearTimeout(timer);
-  }, [state.phase, state.detective, companion, muted]);
+  useGameTimer(state.phase === 'guess' && state.detective === 'ai' ? 1200 : null, () => {
+    const resolved = resolveAiGuess(state);
+    setState(resolved);
+    if (resolved.lastRoundCorrect) {
+      audioEngine.playMatch(!muted);
+      setMood('cheering');
+      setMessage(`${COMPANIONS[companion].shortName}猜对啦！小侦探眼力真好！`);
+    } else {
+      audioEngine.playGentleNope(!muted);
+      setMood('surprised');
+      setMessage(`哈哈！${COMPANIONS[companion].shortName}猜错啦，宝宝出题太厉害！`);
+    }
+  });
 
   const handleStartDark = () => {
     audioEngine.unlock();
@@ -104,7 +93,7 @@ export function MissingCardGameView({
     }
   };
 
-  const handleNextRound = () => {
+  useGameTimer(state.phase === 'round-result' ? 760 : null, () => {
     if (state.round >= state.totalRounds) {
       setState((prev) => ({ ...prev, phase: 'finished' }));
       return;
@@ -126,7 +115,7 @@ export function MissingCardGameView({
         ? '这一轮宝宝当小侦探！记住下面的牌哦～'
         : `这一轮宝宝当小考官！点一张想藏起来的牌给${COMPANIONS[companion].shortName}猜！`,
     );
-  };
+  });
 
   const isDark = state.phase === 'dark';
 
@@ -172,10 +161,7 @@ export function MissingCardGameView({
           <div className="flex min-h-[140px] flex-wrap items-center justify-center gap-2 sm:gap-3">
             {state.cards.map((card) => {
               const isHidden = state.hiddenCardIds.includes(card.id);
-              const showAsEmptySlot =
-                isHidden && (state.phase === 'guess' || state.phase === 'round-result');
-
-              if (showAsEmptySlot && state.phase === 'guess') {
+              if (isHidden && state.phase === 'guess') {
                 return (
                   <div
                     key={card.id}
@@ -187,7 +173,7 @@ export function MissingCardGameView({
               }
 
               return (
-                <div key={card.id} className="animate-card-pop">
+                <div key={card.id} className={isHidden && state.phase === 'round-result' ? 'animate-card-deal' : 'animate-card-pop'}>
                   <PlayingCard
                     card={card}
                     size="sm"
@@ -196,7 +182,7 @@ export function MissingCardGameView({
                       state.detective === 'ai' &&
                       isHidden
                     }
-                    highlighted={state.phase === 'round-result' && isHidden}
+                    highlighted={(state.phase === 'round-result' || state.phase === 'finished') && isHidden}
                     onClick={
                       state.phase === 'memorize' && state.detective === 'ai'
                         ? () => {
@@ -245,13 +231,9 @@ export function MissingCardGameView({
           ) : null}
 
           {state.phase === 'round-result' ? (
-            <button
-              type="button"
-              onClick={handleNextRound}
-              className="min-h-[52px] cursor-pointer rounded-2xl border-2 border-b-4 border-emerald-500 border-b-emerald-600 bg-emerald-500 px-7 py-2.5 text-base font-black text-white shadow-md active:translate-y-0.5 active:border-b-2"
-            >
-              {state.round >= state.totalRounds ? '🎉 查看总成绩' : '下一轮 →'}
-            </button>
+            <div role="status" className="text-center text-lg font-black text-indigo-800">
+              藏起来的牌回来啦！
+            </div>
           ) : null}
         </div>
       </section>

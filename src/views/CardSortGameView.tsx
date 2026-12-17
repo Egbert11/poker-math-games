@@ -1,9 +1,11 @@
+import { useShowcase } from '../lib/useSafeTimers';
 import { useEffect, useRef, useState } from 'react';
 import { CompanionBar } from '../components/CompanionBar';
 import { PlayingCard, SuitIcon } from '../components/PlayingCard';
 import { ResultModal } from '../components/ResultModal';
 import { COMPANIONS } from '../data/gamesCatalog';
 import {
+  doesCardMatchBasket,
   initCardSortGame,
   sortBabyCard,
   stepAiCardSort,
@@ -12,7 +14,7 @@ import {
   type SortMode,
 } from '../games/cardSort';
 import { audioEngine } from '../lib/audio';
-import { getSuitColor } from '../lib/deck';
+import { getRankDisplay, getSuitColor } from '../lib/deck';
 import type { CompanionMood } from '../types/poker';
 import type { GameViewProps } from './types';
 
@@ -31,6 +33,9 @@ export function CardSortGameView({
   );
   const [mood, setMood] = useState<CompanionMood>('happy');
   const [message, setMessage] = useState('看看牌的颜色或花色，点下面对应的篮子！');
+  const placing = useShowcase(state.lastBabyCard, 420);
+  const showingFinal = useShowcase(state.status === 'finished' ? state : null, 680);
+  const locked = placing || state.status === 'finished';
   const recordedRef = useRef(false);
 
   const resetMode = (nextMode: SortMode) => {
@@ -46,14 +51,14 @@ export function CardSortGameView({
   };
 
   useEffect(() => {
-    if (state.status === 'finished' && !recordedRef.current) {
+    if (!showingFinal && state.status === 'finished' && !recordedRef.current) {
       recordedRef.current = true;
       const b = state.babySortedCount;
       const a = state.aiSortedCount;
       onFinishGame(b >= a ? 3 : 1);
       audioEngine.playVictory(!muted);
     }
-  }, [state.status, state.babySortedCount, state.aiSortedCount, muted, onFinishGame]);
+  }, [showingFinal, state.status, state.babySortedCount, state.aiSortedCount, muted, onFinishGame]);
 
   useEffect(() => {
     if (state.status !== 'playing') return;
@@ -66,8 +71,18 @@ export function CardSortGameView({
 
   const currentCard = state.babyQueue[0] ?? null;
 
+  const placedCard = (basket: SortBasket) => {
+    const card = state.lastBabyCard;
+    if (!card || !doesCardMatchBasket(card, basket, sortMode)) return null;
+    return (
+      <span key={card.id} className="animate-card-deal inline-flex items-center gap-1 rounded-lg bg-white px-2 shadow-sm">
+        {getRankDisplay(card.rank)} <SuitIcon suit={card.suit} className="h-4 w-4" />
+      </span>
+    );
+  };
+
   const handleChooseBasket = (basket: SortBasket) => {
-    if (state.status !== 'playing' || !currentCard) return;
+    if (locked || !currentCard) return;
     audioEngine.unlock();
     const { nextState, correct } = sortBabyCard(state, basket);
     if (correct) {
@@ -92,7 +107,7 @@ export function CardSortGameView({
       <CompanionBar
         companion={companion}
         mood={mood}
-        message={message}
+        message={state.winner === 'ai' ? `${COMPANIONS[companion].shortName}把牌全部分好啦！` : message}
         babyScore={state.babySortedCount}
         aiScore={state.aiSortedCount}
         scoreUnit={`/ ${state.totalPerPlayer}`}
@@ -104,6 +119,7 @@ export function CardSortGameView({
           <div className="inline-flex rounded-full border-2 border-rose-200 bg-rose-50 p-0.5">
             <button
               type="button"
+              disabled={locked}
               onClick={() => resetMode('two-color')}
               className={`min-h-[36px] cursor-pointer rounded-full px-3 text-xs font-black ${
                 sortMode === 'two-color' ? 'bg-rose-500 text-white' : 'text-rose-800'
@@ -113,6 +129,7 @@ export function CardSortGameView({
             </button>
             <button
               type="button"
+              disabled={locked}
               onClick={() => resetMode('four-suit')}
               className={`min-h-[36px] cursor-pointer rounded-full px-3 text-xs font-black ${
                 sortMode === 'four-suit' ? 'bg-rose-500 text-white' : 'text-rose-800'
@@ -122,6 +139,12 @@ export function CardSortGameView({
             </button>
           </div>
           <span className="text-xs font-black text-slate-500">
+            {state.lastAiCard && (
+              <span key={state.lastAiCard.id} className="animate-card-deal mr-1 inline-flex items-center">
+                {getRankDisplay(state.lastAiCard.rank)}
+                <SuitIcon suit={state.lastAiCard.suit} className="h-4 w-4" />
+              </span>
+            )}
             {COMPANIONS[companion].shortName}已分好 {state.aiSortedCount}/{state.totalPerPlayer}
           </span>
         </div>
@@ -161,6 +184,7 @@ export function CardSortGameView({
           <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
+              disabled={locked}
               onClick={() => handleChooseBasket('red')}
               className={`flex min-h-[76px] cursor-pointer flex-col items-center justify-center gap-1 rounded-3xl border-2 border-b-4 border-rose-400 border-b-rose-500 bg-rose-50 p-3 text-base font-black text-rose-700 shadow-sm active:translate-y-0.5 active:border-b-2 ${
                 difficulty === 'gentle' && currentCard && getSuitColor(currentCard.suit) === 'red'
@@ -172,10 +196,11 @@ export function CardSortGameView({
                 <SuitIcon suit="heart" className="h-6 w-6" />
                 <SuitIcon suit="diamond" className="h-6 w-6" />
               </div>
-              <span>红色篮子</span>
+              <span>红色篮子 {placedCard('red')}</span>
             </button>
             <button
               type="button"
+              disabled={locked}
               onClick={() => handleChooseBasket('black')}
               className={`flex min-h-[76px] cursor-pointer flex-col items-center justify-center gap-1 rounded-3xl border-2 border-b-4 border-slate-500 border-b-slate-700 bg-slate-100 p-3 text-base font-black text-slate-800 shadow-sm active:translate-y-0.5 active:border-b-2 ${
                 difficulty === 'gentle' && currentCard && getSuitColor(currentCard.suit) === 'black'
@@ -187,7 +212,7 @@ export function CardSortGameView({
                 <SuitIcon suit="spade" className="h-6 w-6" />
                 <SuitIcon suit="club" className="h-6 w-6" />
               </div>
-              <span>黑色篮子</span>
+              <span>黑色篮子 {placedCard('black')}</span>
             </button>
           </div>
         ) : (
@@ -203,11 +228,12 @@ export function CardSortGameView({
               <button
                 key={item.key}
                 type="button"
+                disabled={locked}
                 onClick={() => handleChooseBasket(item.key)}
                 className={`flex min-h-[68px] cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 border-b-4 p-2.5 text-sm font-black shadow-sm active:translate-y-0.5 active:border-b-2 ${item.border}`}
               >
                 <SuitIcon suit={item.key} className="h-7 w-7" />
-                <span>{item.label}</span>
+                <span>{item.label} {placedCard(item.key)}</span>
               </button>
             ))}
           </div>
@@ -215,7 +241,7 @@ export function CardSortGameView({
       </section>
 
       <ResultModal
-        open={state.status === 'finished'}
+        open={!showingFinal && state.status === 'finished'}
         gameTitle="扑克牌分类"
         babyScore={state.babySortedCount}
         aiScore={state.aiSortedCount}

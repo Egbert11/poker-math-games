@@ -330,7 +330,7 @@ export function PlayingCard({
       </div>
 
       {/* Bottom-right mini mirror */}
-      <div className={`flex shrink-0 items-center justify-end leading-none ${colorText}`}>
+      <div className={`flex shrink-0 items-center justify-end leading-none ${size === 'xs' ? 'max-sm:hidden' : ''} ${colorText}`}>
         <span className="text-[11px] font-extrabold opacity-75 sm:text-xs">{rankLabel}</span>
       </div>
 

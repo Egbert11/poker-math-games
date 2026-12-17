@@ -125,12 +125,12 @@ export function GameHeader({
             {muted ? (
               <>
                 <VolumeX className="h-4 w-4" aria-hidden="true" />
-                <span>已静音</span>
+                <span className="hidden sm:inline">已静音</span>
               </>
             ) : (
               <>
                 <Volume2 className="h-4 w-4 text-amber-600" aria-hidden="true" />
-                <span>声音开</span>
+                <span className="hidden sm:inline">声音开</span>
               </>
             )}
           </button>

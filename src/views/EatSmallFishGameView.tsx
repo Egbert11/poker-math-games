@@ -1,3 +1,5 @@
+import { useGameTimer, useShowcase } from '../lib/useSafeTimers';
+import { usePairShowcase } from './usePairShowcase';
 import { Fish } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { CompanionBar } from '../components/CompanionBar';
@@ -41,40 +43,46 @@ export function EatSmallFishGameView({
     }
   }, [state.status, state.babyEatenPairs, state.aiEatenPairs, muted, onFinishGame]);
 
-  useEffect(() => {
-    if (state.status !== 'playing' || state.turn !== 'ai') return;
-    const timer = window.setTimeout(() => {
-      setState((prev) => {
-        const next = stepAiEatFish(prev);
-        if (next.lastEatenText) {
-          audioEngine.playMatch(!muted);
-          setMood('cheering');
-          setMessage(`${COMPANIONS[companion].shortName}吃掉了一组小鱼：${next.lastEatenText}！轮到宝宝啦！`);
-        } else {
-          audioEngine.playFlip(!muted);
-          setMood('happy');
-          setMessage(`${COMPANIONS[companion].shortName}没找到，快让宝宝来找吧！`);
-        }
-        return next;
-      });
-    }, 1150);
-    return () => window.clearTimeout(timer);
-  }, [state.status, state.turn, companion, muted]);
-
+  const { pair, showPair } = usePairShowcase<EatSmallFishState>((result) => {
+    setState(result);
+    setMessage(result.turn === 'baby'
+      ? `轮到宝宝啦，找两张凑成 ${result.targetCard.rank}！`
+      : `${COMPANIONS[companion].shortName}正在找两条小鱼…`);
+  });
   const pondPairs = findPondPairs(state.pond, state.targetCard.rank);
+  const flipping = useShowcase(state.targetCard, 420);
+  const busy = flipping || !!pair || state.status === 'finished';
+  const locked = busy || state.turn !== 'baby';
+  useGameTimer(!busy && state.turn === 'ai' ? 680 : null, () => {
+    const result = stepAiEatFish(state);
+    if (result.lastEatenText) {
+      audioEngine.playMatch(!muted);
+      setMood('cheering');
+      setMessage(`${COMPANIONS[companion].shortName}找到了：${result.lastEatenText}！`);
+      showPair({ ids: pondPairs[0], result });
+    } else {
+      setState(result);
+      setMood('happy');
+      setMessage(`${COMPANIONS[companion].shortName}没找到，快让宝宝来找吧！`);
+    }
+  });
+
   const hintIds = new Set(difficulty === 'gentle' && pondPairs.length > 0 ? pondPairs[0] : []);
 
   const handleSelectFish = (cardId: string) => {
-    if (state.status !== 'playing' || state.turn !== 'baby') return;
+    if (locked) return;
     audioEngine.unlock();
     const { nextState, ate, invalidPair } = selectPondFish(state, cardId);
-    setState(nextState);
     if (ate) {
+      showPair({ ids: [...state.selectedIds, cardId], result: nextState });
       audioEngine.playMatch(!muted);
       audioEngine.speak(`吃掉小鱼！${nextState.lastEatenText}`, !muted);
       setMood('cheering');
       setMessage(`真棒！${nextState.lastEatenText}，宝宝吃掉了一对小鱼！`);
-    } else if (invalidPair) {
+      return;
+    }
+    setState(nextState);
+    if (invalidPair) {
       audioEngine.playGentleNope(!muted);
       setMood('thinking');
       setMessage(`这两张加起来不等于 ${state.targetCard.rank} 哦，再换两张看看！`);
@@ -92,7 +100,7 @@ export function EatSmallFishGameView({
         babyScore={state.babyEatenPairs}
         aiScore={state.aiEatenPairs}
         scoreUnit="组"
-        activeTurn={state.status === 'playing' ? state.turn : null}
+        activeTurn={busy ? null : state.turn}
       />
 
       <section className="flex flex-1 flex-col justify-between gap-4 rounded-3xl border-4 border-cyan-200 bg-white/85 p-4 shadow-md sm:p-6">
@@ -112,6 +120,8 @@ export function EatSmallFishGameView({
             </div>
           </div>
           <PlayingCard
+            key={state.targetCard.id}
+            className={flipping ? 'animate-card-flip' : ''}
             card={state.targetCard}
             size="sm"
             highlighted
@@ -125,14 +135,15 @@ export function EatSmallFishGameView({
           <p className="mb-2 text-center text-xs font-black text-cyan-800">
             🌊 小池塘里现有 {state.pond.length} 条小鱼牌（点选 2 张凑成 {state.targetCard.rank}）：
           </p>
-          <div className="flex min-h-[180px] flex-wrap items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-cyan-300 bg-sky-50/75 p-3 sm:gap-3 sm:p-5">
+          <div key={state.round} className="flex min-h-[180px] flex-wrap items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-cyan-300 bg-sky-50/75 p-3 sm:gap-3 sm:p-5">
             {state.pond.map((card) => (
-              <div key={card.id} className="animate-card-pop">
+              <div key={card.id} className={pair?.ids.includes(card.id) ? 'animate-capture-pulse rounded-2xl' : 'animate-card-flip'}>
                 <PlayingCard
                   card={card}
                   size="sm"
-                  selected={state.selectedIds.includes(card.id)}
-                  highlighted={hintIds.has(card.id)}
+                  disabled={locked}
+                  selected={!pair && state.selectedIds.includes(card.id)}
+                  highlighted={pair ? pair.ids.includes(card.id) : !locked && hintIds.has(card.id)}
                   showCountDots={difficulty === 'gentle'}
                   badgeText={card.rank >= 11 ? String(card.rank) : undefined}
                   onClick={() => handleSelectFish(card.id)}
@@ -152,6 +163,7 @@ export function EatSmallFishGameView({
         companion={companion}
         onReplay={() => {
           setState(initEatSmallFishGame(difficulty));
+          setMessage('看看目标大鱼是几，从小池塘里找 2 张相加吃掉它！');
           setMood('happy');
           recordedRef.current = false;
         }}

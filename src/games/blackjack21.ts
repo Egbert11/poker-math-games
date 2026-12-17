@@ -170,7 +170,7 @@ export function stepAiBlackjack21(state: Blackjack21State): Blackjack21State {
   const threshold = state.difficulty === 'gentle' ? 16 : 17;
   // If baby already stood with a higher score <= 21, AI tries to catch up
   const mustBeat = state.babyStand && !state.babyBusted && state.aiTotal < state.babyTotal;
-  if (state.aiTotal < threshold || (mustBeat && state.aiTotal <= 18)) {
+  if (state.deck.length && (state.aiTotal < threshold || (mustBeat && state.aiTotal <= 18))) {
     return hitBlackjack21(state, 'ai');
   }
   return standBlackjack21(state, 'ai');

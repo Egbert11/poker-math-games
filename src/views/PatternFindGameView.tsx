@@ -1,3 +1,4 @@
+import { useGameTimer } from '../lib/useSafeTimers';
 import { useEffect, useRef, useState } from 'react';
 import { CompanionBar } from '../components/CompanionBar';
 import { PlayingCard } from '../components/PlayingCard';
@@ -35,26 +36,20 @@ export function PatternFindGameView({
     }
   }, [state.status, state.babyScore, state.aiScore, muted, onFinishGame]);
 
-  useEffect(() => {
-    if (state.status !== 'playing' || state.turn !== 'ai') return;
-    const timer = window.setTimeout(() => {
-      setState((prev) => {
-        const next = stepAiPatternAnswer(prev);
-        const ansLabel = getRankDisplay(next.question.answerCard.rank);
-        if (next.lastCorrect) {
-          audioEngine.playMatch(!muted);
-          setMood('cheering');
-          setMessage(`${COMPANIONS[companion].shortName}看出规律啦，选了 ${ansLabel}！`);
-        } else {
-          audioEngine.playGentleNope(!muted);
-          setMood('surprised');
-          setMessage(`哎呀，${COMPANIONS[companion].shortName}想歪啦，正确答案是 ${ansLabel}！`);
-        }
-        return next;
-      });
-    }, 1300);
-    return () => window.clearTimeout(timer);
-  }, [state.status, state.turn, companion, muted]);
+  useGameTimer(state.status === 'playing' && state.turn === 'ai' ? 1300 : null, () => {
+    const next = stepAiPatternAnswer(state);
+    setState(next);
+    const ansLabel = getRankDisplay(next.question.answerCard.rank);
+    if (next.lastCorrect) {
+      audioEngine.playMatch(!muted);
+      setMood('cheering');
+      setMessage(`${COMPANIONS[companion].shortName}看出规律啦，选了 ${ansLabel}！`);
+    } else {
+      audioEngine.playGentleNope(!muted);
+      setMood('surprised');
+      setMessage(`哎呀，${COMPANIONS[companion].shortName}想歪啦，正确答案是 ${ansLabel}！`);
+    }
+  });
 
   const handleChooseOption = (optionId: string) => {
     if (state.status !== 'playing' || state.turn !== 'baby') return;
@@ -76,7 +71,7 @@ export function PatternFindGameView({
     }
   };
 
-  const handleNext = () => {
+  useGameTimer(state.status === 'round-feedback' ? 760 : null, () => {
     const next = nextPatternRound(state);
     setState(next);
     if (next.status === 'playing') {
@@ -87,7 +82,7 @@ export function PatternFindGameView({
           : `这一题轮到${COMPANIONS[companion].shortName}来找规律啦～`,
       );
     }
-  };
+  });
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-3">
@@ -117,7 +112,7 @@ export function PatternFindGameView({
         <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border-2 border-fuchsia-200 bg-fuchsia-50/70 p-2.5 sm:gap-2.5 sm:p-4">
           {state.question.sequence.map((card, i) => {
             const isMissing = i === state.question.missingIndex;
-            const revealed = state.status === 'round-feedback';
+            const revealed = state.status !== 'playing';
             if (isMissing && !revealed) {
               return (
                 <div
@@ -129,7 +124,7 @@ export function PatternFindGameView({
               );
             }
             return (
-              <div key={card.id} className="animate-card-pop">
+              <div key={card.id} className={isMissing ? 'animate-card-deal' : 'animate-card-pop'}>
                 <PlayingCard
                   card={card}
                   size="xs"
@@ -141,7 +136,7 @@ export function PatternFindGameView({
           })}
         </div>
 
-        {/* Options or Next Button */}
+        {/* Options or Answer */}
         {state.status === 'playing' && state.turn === 'baby' ? (
           <div>
             <p className="mb-2 text-center text-xs font-black text-fuchsia-700">
@@ -160,14 +155,8 @@ export function PatternFindGameView({
             </div>
           </div>
         ) : state.status === 'round-feedback' ? (
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={handleNext}
-              className="min-h-[52px] cursor-pointer rounded-2xl border-2 border-b-4 border-emerald-500 border-b-emerald-600 bg-emerald-500 px-8 py-2.5 text-base font-black text-white shadow-md active:translate-y-0.5 active:border-b-2"
-            >
-              {state.round >= state.totalRounds ? '🎉 查看成绩' : '下一题 →'}
-            </button>
+          <div role="status" className="text-center text-lg font-black text-fuchsia-800">
+            补上 {getRankDisplay(state.question.answerCard.rank)}，{state.question.hintLabel}
           </div>
         ) : (
           <div className="py-4 text-center text-sm font-black text-amber-700">

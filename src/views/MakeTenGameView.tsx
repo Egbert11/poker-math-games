@@ -1,3 +1,5 @@
+import { useGameTimer, useShowcase } from '../lib/useSafeTimers';
+import { usePairShowcase } from './usePairShowcase';
 import { useEffect, useRef, useState } from 'react';
 import { CompanionBar } from '../components/CompanionBar';
 import { PlayingCard } from '../components/PlayingCard';
@@ -30,6 +32,17 @@ export function MakeTenGameView({
   const [message, setMessage] = useState('先翻一张牌，再找两张加起来等于 10 的牌收走！');
   const recordedRef = useRef(false);
 
+  const { pair, showPair } = usePairShowcase<MakeTenState>((result) => {
+    setState(result);
+    setMessage(result.hasFlippedThisTurn
+      ? '收好啦！还能继续凑或换伙伴翻牌！'
+      : '收好啦！轮到宝宝啦！');
+  });
+  const flipping = useShowcase(state.hasFlippedThisTurn ? state.deck : null, 420);
+  const busy = flipping || !!pair || state.status === 'finished';
+  const locked = busy || state.turn !== 'baby';
+  const partner = COMPANIONS[companion].shortName;
+
   const switchTarget = (nextTarget: MakeTenTarget) => {
     setTargetSum(nextTarget);
     setState(initMakeTenGame(difficulty, nextTarget));
@@ -48,31 +61,31 @@ export function MakeTenGameView({
     }
   }, [state.status, state.babyCollected.length, state.aiCollected.length, muted, onFinishGame]);
 
-  useEffect(() => {
-    if (state.status !== 'playing' || state.turn !== 'ai') return;
-    const timer = window.setTimeout(() => {
-      setState((prev) => {
-        const next = stepAiMakeTenTurn(prev);
-        if (next.lastPairMsg) {
-          audioEngine.playMatch(!muted);
-          setMood('cheering');
-          setMessage(`${COMPANIONS[companion].shortName}凑出了 ${next.lastPairMsg}！轮到宝宝啦！`);
-        } else {
-          audioEngine.playFlip(!muted);
-          setMood('happy');
-          setMessage(`${COMPANIONS[companion].shortName}翻了一张牌，轮到宝宝啦！`);
-        }
-        return next;
-      });
-    }, 1150);
-    return () => window.clearTimeout(timer);
-  }, [state.status, state.turn, companion, muted]);
+  useGameTimer(!busy && state.turn === 'ai' ? (state.hasFlippedThisTurn ? 180 : 650) : null, () => {
+    if (!state.hasFlippedThisTurn && state.deck.length) {
+      audioEngine.playFlip(!muted);
+      setState(flipMakeTenCard(state));
+      setMessage(`${partner}翻牌啦，一起找找哪两张能凑成 ${targetSum}！`);
+      return;
+    }
+    const result = stepAiMakeTenTurn(state);
+    if (result.lastPairMsg) {
+      audioEngine.playMatch(!muted);
+      setMood('cheering');
+      setMessage(`${partner}凑出了 ${result.lastPairMsg}！`);
+      showPair({ ids: result.aiCollected.slice(-2).map((card) => card.id), result });
+    } else {
+      setState(result);
+      setMood('happy');
+      setMessage(`${partner}没找到，轮到宝宝啦！`);
+    }
+  });
 
   const validPairs = findValidMakeTenPairs(state.tableCards, state.targetSum);
   const hintIds = new Set(difficulty === 'gentle' && validPairs.length > 0 ? validPairs[0] : []);
 
   const handleFlip = () => {
-    if (state.status !== 'playing' || state.turn !== 'baby' || state.hasFlippedThisTurn) return;
+    if (locked || state.hasFlippedThisTurn) return;
     audioEngine.unlock();
     audioEngine.playFlip(!muted);
     const next = flipMakeTenCard(state);
@@ -86,16 +99,19 @@ export function MakeTenGameView({
   };
 
   const handleCardClick = (cardId: string) => {
-    if (state.status !== 'playing' || state.turn !== 'baby') return;
+    if (locked) return;
     audioEngine.unlock();
     const { nextState, matched, invalidPair } = selectMakeTenCard(state, cardId);
-    setState(nextState);
     if (matched) {
+      showPair({ ids: [...state.selectedIds, cardId], result: nextState });
       audioEngine.playMatch(!muted);
       audioEngine.speak(`太棒了！${nextState.lastPairMsg}`, !muted);
       setMood('cheering');
-      setMessage(`凑对成功！${nextState.lastPairMsg}！还能继续凑或换伙伴翻牌！`);
-    } else if (invalidPair) {
+      setMessage(`宝宝凑出了 ${nextState.lastPairMsg}！`);
+      return;
+    }
+    setState(nextState);
+    if (invalidPair) {
       audioEngine.playGentleNope(!muted);
       setMood('thinking');
       setMessage(`这两张加起来不是 ${state.targetSum} 哦，再换两张试试！`);
@@ -113,7 +129,7 @@ export function MakeTenGameView({
         babyScore={state.babyCollected.length}
         aiScore={state.aiCollected.length}
         scoreUnit="张"
-        activeTurn={state.status === 'playing' ? state.turn : null}
+        activeTurn={busy ? null : state.turn}
       />
 
       <section className="flex flex-1 flex-col justify-between gap-3 rounded-3xl border-4 border-lime-300 bg-white/85 p-4 shadow-md sm:p-5">
@@ -121,6 +137,7 @@ export function MakeTenGameView({
           <div className="inline-flex rounded-full border-2 border-lime-300 bg-lime-50 p-0.5">
             <button
               type="button"
+              disabled={locked}
               onClick={() => switchTarget(5)}
               className={`min-h-[36px] cursor-pointer rounded-full px-3 text-xs font-black ${
                 targetSum === 5 ? 'bg-lime-600 text-white' : 'text-lime-900'
@@ -130,6 +147,7 @@ export function MakeTenGameView({
             </button>
             <button
               type="button"
+              disabled={locked}
               onClick={() => switchTarget(10)}
               className={`min-h-[36px] cursor-pointer rounded-full px-3 text-xs font-black ${
                 targetSum === 10 ? 'bg-lime-600 text-white' : 'text-lime-900'
@@ -149,12 +167,14 @@ export function MakeTenGameView({
             <span className="text-sm font-bold text-lime-700">桌面空啦，翻牌补上新扑克吧！</span>
           ) : (
             state.tableCards.map((card) => (
-              <div key={card.id} className="animate-card-pop">
+              <div key={card.id} className={pair?.ids.includes(card.id) ? 'animate-capture-pulse rounded-2xl' : 'animate-card-flip'}>
                 <PlayingCard
                   card={card}
                   size={state.tableCards.length > 10 ? 'xs' : 'sm'}
-                  selected={state.selectedIds.includes(card.id)}
-                  highlighted={hintIds.has(card.id)}
+                  className={state.tableCards.length > 10 ? 'max-sm:h-16 max-sm:w-12' : ''}
+                  disabled={locked}
+                  selected={!pair && state.selectedIds.includes(card.id)}
+                  highlighted={pair ? pair.ids.includes(card.id) : !locked && hintIds.has(card.id)}
                   showCountDots={difficulty === 'gentle'}
                   onClick={() => handleCardClick(card.id)}
                 />
@@ -168,8 +188,8 @@ export function MakeTenGameView({
           <button
             type="button"
             onClick={handleFlip}
-            disabled={state.turn !== 'baby' || state.hasFlippedThisTurn || state.deck.length === 0}
-            className="min-h-[50px] cursor-pointer rounded-2xl border-2 border-b-4 border-sky-500 border-b-sky-600 bg-sky-500 px-5 py-2.5 text-base font-black text-white shadow-sm active:translate-y-0.5 active:border-b-2 disabled:cursor-not-allowed disabled:opacity-45"
+            disabled={locked || state.hasFlippedThisTurn || state.deck.length === 0}
+            className="min-h-[50px] cursor-pointer rounded-2xl border-2 border-b-4 border-sky-500 border-b-sky-600 bg-sky-500 px-2 py-2.5 text-sm sm:px-5 sm:text-base font-black text-white shadow-sm active:translate-y-0.5 active:border-b-2 disabled:cursor-not-allowed disabled:opacity-45"
           >
             🃏 翻牌补桌（剩 {state.deck.length} 张）
           </button>
@@ -179,10 +199,11 @@ export function MakeTenGameView({
             onClick={() => {
               audioEngine.unlock();
               audioEngine.playTap(!muted);
-              setState((prev) => endBabyMakeTenTurn(prev));
+              setState(endBabyMakeTenTurn(state));
+              setMessage(`轮到${partner}找一找啦！`);
             }}
-            disabled={state.turn !== 'baby' || (!state.hasFlippedThisTurn && state.deck.length > 0)}
-            className="min-h-[50px] cursor-pointer rounded-2xl border-2 border-b-4 border-amber-400 border-b-amber-500 bg-amber-400 px-5 py-2.5 text-base font-black text-amber-950 shadow-sm active:translate-y-0.5 active:border-b-2 disabled:cursor-not-allowed disabled:opacity-45"
+            disabled={locked || (!state.hasFlippedThisTurn && state.deck.length > 0)}
+            className="min-h-[50px] cursor-pointer rounded-2xl border-2 border-b-4 border-amber-400 border-b-amber-500 bg-amber-400 px-2 py-2.5 text-sm sm:px-5 sm:text-base font-black text-amber-950 shadow-sm active:translate-y-0.5 active:border-b-2 disabled:cursor-not-allowed disabled:opacity-45"
           >
             👉 换{COMPANIONS[companion].shortName}翻牌
           </button>

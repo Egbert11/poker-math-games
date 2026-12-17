@@ -1,3 +1,4 @@
+import { useGameTimer, useShowcase } from '../lib/useSafeTimers';
 import { useEffect, useRef, useState } from 'react';
 import { CompanionBar } from '../components/CompanionBar';
 import { PlayingCard } from '../components/PlayingCard';
@@ -49,27 +50,24 @@ export function QuickMathGameView({
     }
   }, [state.status, state.babyScore, state.aiScore, muted, onFinishGame]);
 
-  // Partner reaction timer during playing phase
-  useEffect(() => {
-    if (state.status !== 'playing') return;
-    const delay = difficulty === 'gentle' ? 6800 : 3800;
-    const timer = window.setTimeout(() => {
-      setState((prev) => {
-        if (prev.status !== 'playing') return prev;
-        const { nextState } = answerQuickMath(prev, prev.question.answer, 'ai');
-        audioEngine.playFlip(!muted);
-        setMood('proud');
-        setMessage(
-          `${COMPANIONS[companion].shortName}抢答成功：${prev.question.leftNum} ${prev.question.operator} ${prev.question.rightNum} = ${prev.question.answer}！`,
-        );
-        return nextState;
-      });
-    }, delay);
-    return () => window.clearTimeout(timer);
-  }, [state.status, state.round, difficulty, companion, muted]);
+  const revealing = useShowcase(state.question, 360);
+  const answering = state.status === 'playing' && !revealing;
+  useGameTimer(answering ? (difficulty === 'gentle' ? 6800 : 3800) : null, () => {
+    const { nextState } = answerQuickMath(state, state.question.answer, 'ai');
+    setState(nextState);
+    audioEngine.playFlip(!muted);
+    setMood('proud');
+    setMessage(`${COMPANIONS[companion].shortName}抢答成功！`);
+  });
+
+  useGameTimer(state.status === 'round-result' ? 740 : null, () => {
+    setState(nextQuickMathRound(state));
+    setMood('happy');
+    setMessage('下一题准备好了，抢答开始！');
+  });
 
   const handleTapAnswer = (val: number) => {
-    if (state.status !== 'playing') return;
+    if (!answering) return;
     audioEngine.unlock();
     const { nextState, correct } = answerQuickMath(state, val, 'baby');
     if (correct) {
@@ -104,6 +102,7 @@ export function QuickMathGameView({
           <div className="inline-flex rounded-full border-2 border-amber-200 bg-amber-50 p-0.5">
             <button
               type="button"
+              disabled={!answering}
               onClick={() => resetWithMode('add-only')}
               className={`min-h-[36px] cursor-pointer rounded-full px-3 text-xs font-black ${
                 mode === 'add-only' ? 'bg-amber-500 text-white' : 'text-amber-900'
@@ -113,6 +112,7 @@ export function QuickMathGameView({
             </button>
             <button
               type="button"
+              disabled={!answering}
               onClick={() => resetWithMode('classic')}
               className={`min-h-[36px] cursor-pointer rounded-full px-3 text-xs font-black ${
                 mode === 'classic' ? 'bg-amber-500 text-white' : 'text-amber-900'
@@ -131,12 +131,11 @@ export function QuickMathGameView({
           <div className="rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-700">
             {q.operator === '+' ? '❤️ 红牌算加法（合起来）' : '🖤 黑牌算减法（大数减小数）'}
           </div>
-          <div className="flex items-center justify-center gap-2 sm:gap-4">
+          <div key={state.round} className="flex items-center justify-center gap-2 sm:gap-4">
             <PlayingCard
-              card={{
-                ...q.babyCard,
-                rank: q.leftNum as typeof q.babyCard.rank,
-              }}
+              card={q.babyCard}
+              className={revealing ? 'animate-card-flip' : ''}
+              highlighted={state.status === 'round-result'}
               size="sm"
               showCountDots={difficulty === 'gentle'}
               badgeText={q.leftNum >= 11 ? String(q.leftNum) : undefined}
@@ -145,17 +144,16 @@ export function QuickMathGameView({
               {q.operator}
             </span>
             <PlayingCard
-              card={{
-                ...q.aiCard,
-                rank: q.rightNum as typeof q.aiCard.rank,
-              }}
+              card={q.aiCard}
+              className={revealing ? 'animate-card-flip' : ''}
+              highlighted={state.status === 'round-result'}
               size="sm"
               showCountDots={difficulty === 'gentle'}
               badgeText={q.rightNum >= 11 ? String(q.rightNum) : undefined}
             />
             <span className="text-2xl font-black text-slate-400 sm:text-3xl">=</span>
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-4 border-dashed border-amber-400 bg-amber-50 text-2xl font-black text-amber-600 sm:h-16 sm:w-16 sm:text-3xl">
-              {state.status === 'round-result' ? q.answer : '?'}
+              {state.status !== 'playing' ? q.answer : '?'}
             </div>
           </div>
         </div>
@@ -167,6 +165,7 @@ export function QuickMathGameView({
               <button
                 key={opt}
                 type="button"
+                disabled={!answering}
                 onClick={() => handleTapAnswer(opt)}
                 className="min-h-[60px] cursor-pointer rounded-2xl border-2 border-b-4 border-sky-400 border-b-sky-500 bg-sky-50 text-2xl font-black text-sky-800 shadow-sm hover:bg-sky-100 active:translate-y-0.5 active:border-b-2"
               >
@@ -175,21 +174,8 @@ export function QuickMathGameView({
             ))}
           </div>
         ) : (
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={() => {
-                const next = nextQuickMathRound(state);
-                setState(next);
-                if (next.status === 'playing') {
-                  setMood('happy');
-                  setMessage('下一题准备好了，抢答开始！');
-                }
-              }}
-              className="min-h-[52px] cursor-pointer rounded-2xl border-2 border-b-4 border-emerald-500 border-b-emerald-600 bg-emerald-500 px-8 py-2.5 text-base font-black text-white shadow-md active:translate-y-0.5 active:border-b-2"
-            >
-              {state.round >= state.totalRounds ? '🎉 查看总成绩' : '下一题 →'}
-            </button>
+          <div role="status" className="animate-match-glow mx-auto rounded-2xl bg-emerald-100 px-6 py-3 text-xl font-black text-emerald-900">
+            {q.leftNum} {q.operator} {q.rightNum} = {q.answer}！
           </div>
         )}
       </section>

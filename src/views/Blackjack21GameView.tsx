@@ -1,3 +1,4 @@
+import { useGameTimer, useShowcase } from '../lib/useSafeTimers';
 import { useEffect, useRef, useState } from 'react';
 import { CompanionBar } from '../components/CompanionBar';
 import { PlayingCard } from '../components/PlayingCard';
@@ -77,33 +78,33 @@ export function Blackjack21GameView({
     }
   }, [state.status, state.babyRoundsWon, state.aiRoundsWon, muted, onFinishGame]);
 
-  useEffect(() => {
-    if (state.status !== 'playing' || state.turn !== 'ai') return;
-    const timer = window.setTimeout(() => {
-      setState((prev) => {
-        const next = stepAiBlackjack21(prev);
-        if (next.aiBusted) {
-          audioEngine.playPop(!muted);
-          audioEngine.speak('气球啪嗒爆啦！宝宝赢了这一局！', !muted);
-          setMood('surprised');
-          setMessage(`啪嗒！${COMPANIONS[companion].shortName}超过 21 点气球爆掉啦！宝宝赢了！`);
-        } else if (next.aiStand && !prev.aiStand) {
-          audioEngine.playTap(!muted);
-          setMood('happy');
-          setMessage(`${COMPANIONS[companion].shortName}停牌啦（${next.aiTotal} 点）！`);
-        } else {
-          audioEngine.playFlip(!muted);
-          setMood('happy');
-          setMessage(`${COMPANIONS[companion].shortName}抽了一张牌，轮到宝宝啦！`);
-        }
-        return next;
-      });
-    }, 1050);
-    return () => window.clearTimeout(timer);
-  }, [state.status, state.turn, companion, muted]);
+  const partner = COMPANIONS[companion].shortName;
+  const babyDealing = useShowcase(state.babyCards, 400);
+  const aiDealing = useShowcase(state.aiCards, 400);
+  const canAct = !babyDealing && !aiDealing && state.status === 'playing' && state.turn === 'baby' && !state.babyStand;
+  const winner = state.roundWinner === 'baby' ? '宝宝赢啦！'
+    : state.roundWinner === 'ai' ? `${partner}赢啦！` : '平局！';
+
+  useGameTimer(state.status === 'playing' && state.turn === 'ai' ? 620 : null, () => {
+    const next = stepAiBlackjack21(state);
+    setState(next);
+    if (next.aiBusted) {
+      setMessage(`${partner}再抽一张！现在 ${next.aiTotal} 点，超过 21 啦！`);
+      audioEngine.playPop(!muted);
+      setMood('surprised');
+    } else if (next.aiStand) {
+      audioEngine.playTap(!muted);
+      setMood('happy');
+      setMessage(`${partner}停在 ${next.aiTotal} 点，轮到宝宝啦！`);
+    } else {
+      audioEngine.playFlip(!muted);
+      setMood('happy');
+      setMessage(`${partner}再抽一张！现在 ${next.aiTotal} 点！${next.turn === 'baby' ? '轮到宝宝啦！' : ''}`);
+    }
+  }, state);
 
   const handleHit = () => {
-    if (state.status !== 'playing' || state.turn !== 'baby') return;
+    if (!canAct) return;
     audioEngine.unlock();
     const next = hitBlackjack21(state, 'baby');
     setState(next);
@@ -121,7 +122,7 @@ export function Blackjack21GameView({
   };
 
   const handleStand = () => {
-    if (state.status !== 'playing' || state.turn !== 'baby') return;
+    if (!canAct) return;
     audioEngine.unlock();
     audioEngine.playTap(!muted);
     const next = standBlackjack21(state, 'baby');
@@ -130,7 +131,8 @@ export function Blackjack21GameView({
     setMessage(`宝宝停在 ${next.babyTotal} 点！看看${COMPANIONS[companion].shortName}怎么选～`);
   };
 
-  const handleNextRound = () => {
+  const comparing = state.status === 'round-result' && !babyDealing && !aiDealing;
+  useGameTimer(comparing ? 920 : null, () => {
     if (state.round >= state.totalRounds) {
       setState((prev) => ({ ...prev, status: 'finished' }));
       return;
@@ -148,18 +150,18 @@ export function Blackjack21GameView({
     );
     setMood('happy');
     setMessage('新一局开始！看看谁最靠近 21 点！');
-  };
+  });
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-3">
       <CompanionBar
         companion={companion}
         mood={mood}
-        message={message}
+        message={comparing ? `宝宝 ${state.babyTotal} 点，${partner} ${state.aiTotal} 点，${winner}` : message}
         babyScore={state.babyRoundsWon}
         aiScore={state.aiRoundsWon}
         scoreUnit="局"
-        activeTurn={state.status === 'playing' ? state.turn : null}
+        activeTurn={canAct ? 'baby' : state.status === 'playing' && state.turn === 'ai' ? 'ai' : null}
       />
 
       <section className="flex flex-1 flex-col justify-between gap-4 rounded-3xl border-4 border-pink-200 bg-white/85 p-4 shadow-md sm:p-6">
@@ -188,6 +190,7 @@ export function Blackjack21GameView({
             {state.aiCards.map((card) => (
               <PlayingCard
                 key={card.id}
+                className="animate-card-deal"
                 card={card}
                 size="xs"
                 badgeText={card.rank >= 11 ? '10点' : undefined}
@@ -212,10 +215,10 @@ export function Blackjack21GameView({
           </div>
           <div className="flex flex-wrap gap-2">
             {state.babyCards.map((card) => (
-              <div key={card.id} className="animate-card-pop">
+              <div key={card.id} className="animate-card-deal">
                 <PlayingCard
                   card={card}
-                  size="sm"
+                  size={state.babyCards.length > 4 ? 'xs' : 'sm'}
                   showCountDots={difficulty === 'gentle'}
                   badgeText={card.rank >= 11 ? '10点' : undefined}
                 />
@@ -225,12 +228,12 @@ export function Blackjack21GameView({
         </div>
 
         {/* Action Buttons */}
-        {state.status === 'playing' ? (
+        {!comparing ? (
           <div className="grid grid-cols-2 gap-3">
             <button
               type="button"
               onClick={handleHit}
-              disabled={state.turn !== 'baby' || state.babyStand}
+              disabled={!canAct || !state.deck.length}
               className="min-h-[54px] cursor-pointer rounded-2xl border-2 border-b-4 border-sky-500 border-b-sky-600 bg-sky-500 px-4 py-2.5 text-base font-black text-white shadow-sm active:translate-y-0.5 active:border-b-2 disabled:opacity-45"
             >
               🎈 再抽一张
@@ -238,21 +241,15 @@ export function Blackjack21GameView({
             <button
               type="button"
               onClick={handleStand}
-              disabled={state.turn !== 'baby' || state.babyStand}
+              disabled={!canAct}
               className="min-h-[54px] cursor-pointer rounded-2xl border-2 border-b-4 border-emerald-500 border-b-emerald-600 bg-emerald-500 px-4 py-2.5 text-base font-black text-white shadow-sm active:translate-y-0.5 active:border-b-2 disabled:opacity-45"
             >
               ✋ 停牌不动
             </button>
           </div>
         ) : (
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={handleNextRound}
-              className="min-h-[52px] cursor-pointer rounded-2xl border-2 border-b-4 border-pink-500 border-b-pink-600 bg-pink-500 px-8 py-2.5 text-base font-black text-white shadow-md active:translate-y-0.5 active:border-b-2"
-            >
-              {state.round >= state.totalRounds ? '🏆 查看总冠军' : '下一局 →'}
-            </button>
+          <div role="status" className="animate-card-pop rounded-2xl bg-pink-100 p-3 text-center text-lg font-black text-pink-900">
+            宝宝 {state.babyTotal} 点 · {partner} {state.aiTotal} 点 · {winner}
           </div>
         )}
       </section>
@@ -266,6 +263,7 @@ export function Blackjack21GameView({
         companion={companion}
         onReplay={() => {
           setState(initBlackjack21Game(difficulty));
+          setMessage('轮流要牌靠近 21 点，小心不要让气球吹爆哦！');
           setMood('happy');
           recordedRef.current = false;
         }}

@@ -1,3 +1,4 @@
+import { useShowcase } from '../lib/useSafeTimers';
 import { useEffect, useRef, useState } from 'react';
 import { CompanionBar } from '../components/CompanionBar';
 import { PlayingCard } from '../components/PlayingCard';
@@ -33,6 +34,9 @@ export function NumberDragonGameView({
   );
   const [mood, setMood] = useState<CompanionMood>('happy');
   const [message, setMessage] = useState('按顺序找到下一张数字牌，排成一条龙！');
+  const placing = useShowcase(state.babyPlaced.at(-1) ?? null, 320);
+  const showingFinal = useShowcase(state.status === 'finished' ? state : null, 680);
+  const locked = placing || state.status === 'finished';
   const recordedRef = useRef(false);
 
   const maxSeqRank = state.targetSequence.length;
@@ -49,14 +53,14 @@ export function NumberDragonGameView({
   };
 
   useEffect(() => {
-    if (state.status === 'finished' && !recordedRef.current) {
+    if (!showingFinal && state.status === 'finished' && !recordedRef.current) {
       recordedRef.current = true;
       const b = state.babyPlaced.length;
       const a = state.aiPlaced.length;
       onFinishGame(b > a ? 3 : b === a ? 2 : 1);
       audioEngine.playVictory(!muted);
     }
-  }, [state.status, state.babyPlaced.length, state.aiPlaced.length, muted, onFinishGame]);
+  }, [showingFinal, state.status, state.babyPlaced.length, state.aiPlaced.length, muted, onFinishGame]);
 
   // Partner gentle pacing
   useEffect(() => {
@@ -71,7 +75,7 @@ export function NumberDragonGameView({
   const neededBaby = getNextNeededRank(state, 'baby');
 
   const handleTapCard = (cardId: string) => {
-    if (state.status !== 'playing') return;
+    if (locked) return;
     audioEngine.unlock();
     const { nextState, correct } = placeDragonCard(state, 'baby', cardId);
     if (correct) {
@@ -100,7 +104,7 @@ export function NumberDragonGameView({
       <CompanionBar
         companion={companion}
         mood={mood}
-        message={message}
+        message={state.winner === 'ai' ? `${COMPANIONS[companion].shortName}排好数字龙啦！` : message}
         babyScore={state.babyPlaced.length}
         aiScore={state.aiPlaced.length}
         scoreUnit="张"
@@ -113,6 +117,7 @@ export function NumberDragonGameView({
           <div className="inline-flex rounded-full border-2 border-emerald-200 bg-emerald-50 p-0.5">
             <button
               type="button"
+              disabled={locked}
               onClick={() => resetWithDirection('asc')}
               className={`min-h-[36px] cursor-pointer rounded-full px-3 text-xs font-black ${
                 direction === 'asc'
@@ -124,6 +129,7 @@ export function NumberDragonGameView({
             </button>
             <button
               type="button"
+              disabled={locked}
               onClick={() => resetWithDirection('desc')}
               className={`min-h-[36px] cursor-pointer rounded-full px-3 text-xs font-black ${
                 direction === 'desc'
@@ -136,7 +142,7 @@ export function NumberDragonGameView({
           </div>
 
           {neededBaby ? (
-            <div className="rounded-full bg-amber-100 px-3.5 py-1 text-sm font-black text-amber-900">
+            <div className="hidden rounded-full bg-amber-100 px-3.5 sm:block py-1 text-sm font-black text-amber-900">
               下一个要找：<span className="text-lg text-orange-600">{formatDragonRank(neededBaby)}</span>
             </div>
           ) : null}
@@ -152,13 +158,13 @@ export function NumberDragonGameView({
               {state.aiPlaced.length} / {maxSeqRank}
             </span>
           </div>
-          <div className="flex flex-wrap gap-1">
+          <div className={`flex gap-0.5 rounded-xl sm:gap-1 ${state.winner === 'ai' ? 'animate-capture-pulse' : ''}`}>
             {state.targetSequence.map((rank, i) => {
               const card = state.aiPlaced[i];
               return card ? (
                 <div
                   key={rank}
-                  className="flex h-8 w-7 items-center justify-center rounded-lg border-2 border-amber-300 bg-white text-xs font-black text-amber-800 sm:h-9 sm:w-8 sm:text-sm"
+                  className="animate-card-deal flex h-8 w-7 items-center justify-center rounded-lg border-2 border-amber-300 bg-white text-xs font-black text-amber-800 sm:h-9 sm:w-8 sm:text-sm"
                 >
                   {getRankDisplay(card.rank)}
                 </div>
@@ -182,21 +188,21 @@ export function NumberDragonGameView({
               {state.babyPlaced.length} / {maxSeqRank}
             </span>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className={`flex gap-0.5 rounded-xl sm:gap-1.5 ${state.winner === 'baby' ? 'animate-capture-pulse' : ''}`}>
             {state.targetSequence.map((rank, i) => {
               const card = state.babyPlaced[i];
               const isNext = i === state.babyPlaced.length;
               return card ? (
                 <div
                   key={rank}
-                  className="animate-card-pop flex h-10 w-8 items-center justify-center rounded-xl border-2 border-sky-400 bg-white text-sm font-black text-sky-700 shadow-xs sm:h-11 sm:w-9 sm:text-base"
+                  className="animate-card-deal flex h-9 w-7 items-center justify-center rounded-xl border-2 border-sky-400 bg-white text-sm font-black text-sky-700 shadow-xs sm:h-11 sm:w-9 sm:text-base"
                 >
                   {getRankDisplay(card.rank)}
                 </div>
               ) : (
                 <div
                   key={rank}
-                  className={`flex h-10 w-8 items-center justify-center rounded-xl border-2 border-dashed text-xs font-black sm:h-11 sm:w-9 sm:text-sm ${
+                  className={`flex h-9 w-7 items-center justify-center rounded-xl border-2 border-dashed text-xs font-black sm:h-11 sm:w-9 sm:text-sm ${
                     isNext
                       ? 'border-amber-400 bg-amber-100 text-amber-700 animate-pulse'
                       : 'border-sky-200 bg-white/50 text-sky-300'
@@ -211,21 +217,23 @@ export function NumberDragonGameView({
 
         {/* Baby Shuffled Cards */}
         <div>
-          <p className="mb-2 text-center text-xs font-bold text-slate-500">
+          {!state.winner && <p className="mb-2 text-center text-xs font-bold text-slate-500">
             在 {state.babyPool.length} 张乱序扑克里点击{' '}
             <strong className="text-sky-700">
               {neededBaby ? formatDragonRank(neededBaby) : ''}
             </strong>{' '}
             号牌：
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+          </p>}
+          <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-2">
             {state.babyPool.map((card) => (
               <PlayingCard
                 key={card.id}
                 card={card}
-                size={state.babyPool.length > 10 ? 'xs' : 'sm'}
+                size="xs"
+                className="max-sm:h-16 max-sm:w-12"
                 highlighted={difficulty === 'gentle' && card.rank === neededBaby}
                 badgeText={card.rank >= 11 ? String(card.rank) : undefined}
+                disabled={locked}
                 onClick={() => handleTapCard(card.id)}
               />
             ))}
@@ -234,7 +242,7 @@ export function NumberDragonGameView({
       </section>
 
       <ResultModal
-        open={state.status === 'finished'}
+        open={!showingFinal && state.status === 'finished'}
         gameTitle="数字接龙"
         babyScore={state.babyPlaced.length}
         aiScore={state.aiPlaced.length}

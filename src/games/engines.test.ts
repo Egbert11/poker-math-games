@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  collectBigFishRound,
   flipBigFishRound,
+  revealBigFishCards,
   initBigFishGame,
 } from './bigFish';
 import {
@@ -68,7 +70,7 @@ import {
   initQuickMathGame,
   nextQuickMathRound,
 } from './quickMath';
-import { initTrainGame, playTrainTurn } from './train';
+import { initTrainGame, placeTrainCardOnTrack, playTrainTurn, resolveTrainCapture } from './train';
 import { createCard } from '../lib/deck';
 
 const fixedRng = () => 0.4;
@@ -91,7 +93,15 @@ describe('13 poker math game engines', () => {
     };
     const afterBaby = playTrainTurn(state, 'baby');
     expect(afterBaby.track).toHaveLength(2);
-    const afterAi = playTrainTurn(afterBaby, 'ai');
+    const placed = placeTrainCardOnTrack(afterBaby, 'ai');
+    expect(placed.status).toBe('playing');
+    expect(placed.track.map((card) => card.rank)).toEqual([2, 4, 4]);
+    expect(placed.pendingCapture).toMatchObject({ startIndex: 1, endIndex: 2, capturedCount: 2 });
+    expect(placed.aiCollected).toHaveLength(0);
+    expect(placeTrainCardOnTrack(placed, 'ai')).toBe(placed);
+    expect(playTrainTurn(placed, 'baby')).toBe(placed);
+    const afterAi = resolveTrainCapture(placed);
+    expect(resolveTrainCapture(afterAi)).toBe(afterAi);
     expect(afterAi.aiCollected).toHaveLength(2);
     expect(afterAi.track).toHaveLength(1);
     expect(afterAi.status).toBe('finished');
@@ -114,7 +124,16 @@ describe('13 poker math game engines', () => {
     expect(tieState.isTieBreaker).toBe(true);
     expect(tieState.pot).toHaveLength(2);
 
-    const winState = flipBigFishRound(tieState);
+    const comparing = revealBigFishCards(tieState);
+    expect(comparing.status).toBe('comparing');
+    expect(comparing.pot).toHaveLength(4);
+    expect(comparing.babyWon).toHaveLength(0);
+    expect(revealBigFishCards(comparing)).toBe(comparing);
+    expect(flipBigFishRound(comparing)).toBe(comparing);
+    const winState = collectBigFishRound(comparing);
+    expect(collectBigFishRound(winState)).toBe(winState);
+    expect(winState.babyCard).toBeNull();
+    expect(winState.aiCard).toBeNull();
     expect(winState.roundWinner).toBe('baby');
     expect(winState.babyWon).toHaveLength(4);
     expect(winState.status).toBe('finished');

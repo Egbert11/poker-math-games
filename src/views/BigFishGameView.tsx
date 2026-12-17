@@ -1,12 +1,18 @@
-import { Fish } from 'lucide-react';
+import { useGameTimer } from '../lib/useSafeTimers';
+import { Fish, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { CompanionBar } from '../components/CompanionBar';
 import { PlayingCard } from '../components/PlayingCard';
 import { ResultModal } from '../components/ResultModal';
 import { COMPANIONS } from '../data/gamesCatalog';
-import { flipBigFishRound, initBigFishGame, type BigFishState } from '../games/bigFish';
+import {
+  collectBigFishRound,
+  initBigFishGame,
+  revealBigFishCards,
+  type BigFishState,
+} from '../games/bigFish';
 import { audioEngine } from '../lib/audio';
-import { getRankSpeech } from '../lib/deck';
+import { getRankDisplay, getRankSpeech } from '../lib/deck';
 import type { CompanionMood } from '../types/poker';
 import type { GameViewProps } from './types';
 
@@ -18,12 +24,22 @@ export function BigFishGameView({
   onBackToLobby,
 }: GameViewProps) {
   const [state, setState] = useState<BigFishState>(() => initBigFishGame(difficulty));
+  const [modalOpen, setModalOpen] = useState(false);
   const [mood, setMood] = useState<CompanionMood>('happy');
   const [message, setMessage] = useState('点击“一起亮牌”，看看谁是大鱼！');
   const recordedRef = useRef(false);
 
+  const [revealing, setRevealing] = useState(false);
+  const isComparing = state.status === 'comparing' && !revealing;
+  const lastHand = !state.babyDeck.length;
+  const partner = COMPANIONS[companion].shortName;
+  useGameTimer(isComparing ? 820 : null, () => {
+    setState(collectBigFishRound(state));
+  });
+
   useEffect(() => {
-    if (state.status === 'finished' && !recordedRef.current) {
+    if (state.status !== 'finished') return;
+    if (!recordedRef.current) {
       recordedRef.current = true;
       const b = state.babyWon.length;
       const a = state.aiWon.length;
@@ -32,33 +48,47 @@ export function BigFishGameView({
     }
   }, [state.status, state.babyWon.length, state.aiWon.length, muted, onFinishGame]);
 
-  const handleFlip = () => {
-    if (state.status === 'finished') return;
-    audioEngine.unlock();
-    const next = flipBigFishRound(state);
-    setState(next);
+  useGameTimer(state.status === 'finished' ? 750 : null, () => setModalOpen(true));
 
+  const handleFlip = () => {
+    if (state.status === 'finished' || state.status === 'comparing') return;
+    audioEngine.unlock();
+    const next = revealBigFishCards(state);
+    if (next === state) return;
+    setState(next);
+    setRevealing(true);
+    audioEngine.playFlip(!muted);
+    setMessage('双方亮牌啦，看看哪条鱼更大？');
+  };
+
+  useGameTimer(revealing ? 400 : null, () => {
+    setRevealing(false);
+    const next = state;
     if (next.babyCard && next.aiCard) {
       const bStr = getRankSpeech(next.babyCard.rank);
       const aStr = getRankSpeech(next.aiCard.rank);
+      const bLabel = getRankDisplay(next.babyCard.rank);
+      const aLabel = getRankDisplay(next.aiCard.rank);
       if (next.roundWinner === 'baby') {
         audioEngine.playMatch(!muted);
         audioEngine.speak(`${bStr} 比 ${aStr} 大，宝宝的大鱼吃掉小鱼啦！`, !muted);
         setMood('cheering');
-        setMessage(`太棒啦！${bStr} > ${aStr}，宝宝收走这轮鱼儿！`);
+        setMessage(`太棒啦！${bLabel} > ${aLabel}，宝宝的大鱼吃掉小鱼，收走 ${next.pot.length} 张牌！`);
       } else if (next.roundWinner === 'ai') {
-        audioEngine.playFlip(!muted);
         audioEngine.speak(`${aStr} 比 ${bStr} 大，${COMPANIONS[companion].shortName}赢啦！`, !muted);
         setMood('proud');
-        setMessage(`${aStr} > ${bStr}，这轮${COMPANIONS[companion].shortName}的大鱼吃掉啦～`);
+        setMessage(
+          `${aLabel} > ${bLabel}，这轮${COMPANIONS[companion].shortName}的大鱼吃掉小鱼，收走 ${next.pot.length} 张牌～`,
+        );
       } else {
         audioEngine.playTap(!muted);
-        audioEngine.speak(`都是 ${bStr}，一样大！再来一轮加赛！`, !muted);
+        const tie = lastHand ? '最后一轮一样大，平分鱼篮！' : '一样大，再来一轮加赛！';
+        audioEngine.speak(tie, !muted);
         setMood('surprised');
-        setMessage(`哇！都是 ${bStr}，触发加赛！下一轮赢家全收！`);
+        setMessage(`都是 ${bLabel}，${tie}`);
       }
     }
-  };
+  });
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-3">
@@ -83,26 +113,60 @@ export function BigFishGameView({
           </span>
           {state.pot.length > 0 ? (
             <span className="rounded-full bg-amber-300 px-3 py-1 text-xs font-black text-amber-950">
-              加赛奖池 {state.pot.length} 张！
+              {state.status === 'comparing' ? `桌面本轮 ${state.pot.length} 张` : `加赛奖池 ${state.pot.length} 张！`}
             </span>
           ) : null}
         </div>
 
+        {/* Step-by-step Comparison Banner */}
+        {isComparing && state.babyCard && state.aiCard ? (
+          <div role="status" className="animate-card-pop mt-2 flex items-center justify-center gap-2 rounded-2xl border-2 border-amber-400 bg-amber-50 px-3 py-2 text-sm font-black text-amber-900">
+            <Sparkles className="h-4 w-4 text-amber-500" aria-hidden="true" />
+            <span>
+              {getRankDisplay(state.babyCard.rank)}{' '}
+              {state.roundWinner === 'baby' ? '>' : state.roundWinner === 'ai' ? '<' : '='}{' '}
+              {getRankDisplay(state.aiCard.rank)} ·{' '}
+              {state.roundWinner === 'tie'
+                ? lastHand ? '平局，平分鱼篮！' : '平局，下一轮加赛！'
+                : `${state.roundWinner === 'baby' ? '宝宝' : partner}的大鱼吃掉小鱼！`}
+            </span>
+          </div>
+        ) : (
+          <div aria-hidden="true" className="mt-2 h-10" />
+        )}
+
         {/* Comparison Arena */}
-        <div className="my-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-6">
+        <div className="my-3 grid grid-cols-[1fr_auto_1fr] items-center gap-1 sm:gap-6">
           {/* Baby side */}
-          <div className="flex flex-col items-center gap-2 rounded-3xl border-2 border-sky-200 bg-sky-50/70 p-3 sm:p-4">
+          <div
+            className={`flex flex-col items-center gap-2 rounded-3xl border-2 p-1 transition-all sm:p-4 ${
+              isComparing && state.roundWinner === 'baby'
+                ? 'border-emerald-400 bg-emerald-50/80 ring-4 ring-emerald-200'
+                : 'border-sky-200 bg-sky-50/70'
+            }`}
+          >
             <span className="rounded-full bg-sky-500 px-3 py-0.5 text-xs font-black text-white">
               👦 宝宝的鱼
             </span>
             {state.babyCard ? (
-              <div className="animate-card-pop">
+              <div
+                key={state.babyCard.id}
+                className={
+                  revealing ? 'animate-card-flip' : state.roundWinner !== 'ai' ? 'animate-capture-pulse rounded-3xl' : ''
+                }
+              >
                 <PlayingCard
                   card={state.babyCard}
                   size="lg"
-                  highlighted={state.roundWinner === 'baby'}
+                  highlighted={isComparing && state.roundWinner === 'baby'}
                   showCountDots={difficulty === 'gentle'}
-                  badgeText={state.babyCard.rank >= 11 ? String(state.babyCard.rank) : undefined}
+                  badgeText={
+                    isComparing && state.roundWinner === 'baby'
+                      ? '大鱼胜！'
+                      : state.babyCard.rank >= 11
+                        ? String(state.babyCard.rank)
+                        : undefined
+                  }
                 />
               </div>
             ) : (
@@ -126,8 +190,14 @@ export function BigFishGameView({
 
           {/* Center VS / Comparison Symbol */}
           <div className="flex flex-col items-center justify-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full border-4 border-amber-300 bg-amber-100 text-2xl font-black text-amber-800 shadow-sm sm:h-16 sm:w-16 sm:text-3xl">
-              {state.roundWinner === 'baby'
+            <div
+              className={`flex h-14 w-14 items-center justify-center rounded-full border-4 text-2xl font-black shadow-sm transition-transform sm:h-16 sm:w-16 sm:text-3xl ${
+                isComparing
+                  ? 'scale-110 border-emerald-400 bg-emerald-100 text-emerald-800'
+                  : 'border-amber-300 bg-amber-100 text-amber-800'
+              }`}
+            >
+              {!isComparing ? 'VS' : state.roundWinner === 'baby'
                 ? '>'
                 : state.roundWinner === 'ai'
                   ? '<'
@@ -138,18 +208,35 @@ export function BigFishGameView({
           </div>
 
           {/* AI side */}
-          <div className="flex flex-col items-center gap-2 rounded-3xl border-2 border-amber-200 bg-amber-50/70 p-3 sm:p-4">
+          <div
+            className={`flex flex-col items-center gap-2 rounded-3xl border-2 p-1 transition-all sm:p-4 ${
+              isComparing && state.roundWinner === 'ai'
+                ? 'border-emerald-400 bg-emerald-50/80 ring-4 ring-emerald-200'
+                : 'border-amber-200 bg-amber-50/70'
+            }`}
+          >
             <span className="rounded-full bg-amber-500 px-3 py-0.5 text-xs font-black text-white">
               {COMPANIONS[companion].badge} {COMPANIONS[companion].shortName}的鱼
             </span>
             {state.aiCard ? (
-              <div className="animate-card-pop">
+              <div
+                key={state.aiCard.id}
+                className={
+                  revealing ? 'animate-card-flip' : state.roundWinner !== 'baby' ? 'animate-capture-pulse rounded-3xl' : ''
+                }
+              >
                 <PlayingCard
                   card={state.aiCard}
                   size="lg"
-                  highlighted={state.roundWinner === 'ai'}
+                  highlighted={isComparing && state.roundWinner === 'ai'}
                   showCountDots={difficulty === 'gentle'}
-                  badgeText={state.aiCard.rank >= 11 ? String(state.aiCard.rank) : undefined}
+                  badgeText={
+                    isComparing && state.roundWinner === 'ai'
+                      ? '大鱼胜！'
+                      : state.aiCard.rank >= 11
+                        ? String(state.aiCard.rank)
+                        : undefined
+                  }
                 />
               </div>
             ) : (
@@ -176,16 +263,22 @@ export function BigFishGameView({
           <button
             type="button"
             onClick={handleFlip}
-            disabled={state.status === 'finished'}
-            className="min-h-[56px] w-full max-w-xs cursor-pointer rounded-2xl border-2 border-b-4 border-sky-500 border-b-sky-600 bg-sky-500 px-6 py-3 text-lg font-black text-white shadow-md transition-all hover:bg-sky-400 active:translate-y-0.5 active:border-b-2 disabled:opacity-50"
+            disabled={state.status === 'finished' || state.status === 'comparing'}
+            className="min-h-[56px] w-full max-w-xs cursor-pointer rounded-2xl border-2 border-b-4 border-sky-500 border-b-sky-600 bg-sky-500 px-6 py-3 text-lg font-black text-white shadow-md transition-all hover:bg-sky-400 active:translate-y-0.5 active:border-b-2 disabled:cursor-not-allowed disabled:opacity-55"
           >
-            {state.isTieBreaker ? '⚡ 加赛亮牌！' : '🐟 一起亮牌！'}
+            {revealing ? '🐟 亮牌中…' : isComparing
+              ? '⚔️ 比大小收牌中…'
+              : state.status === 'finished'
+                ? '🎉 本局比完啦！'
+                : state.isTieBreaker
+                  ? '⚡ 加赛亮牌！'
+                  : '🐟 一起亮牌！'}
           </button>
         </div>
       </section>
 
       <ResultModal
-        open={state.status === 'finished'}
+        open={modalOpen}
         gameTitle="大鱼吃小鱼"
         babyScore={state.babyWon.length}
         aiScore={state.aiWon.length}
@@ -193,7 +286,9 @@ export function BigFishGameView({
         companion={companion}
         onReplay={() => {
           setState(initBigFishGame(difficulty));
+          setModalOpen(false);
           setMood('happy');
+          setMessage('点击“一起亮牌”，看看谁是大鱼！');
           recordedRef.current = false;
         }}
         onBackToLobby={onBackToLobby}

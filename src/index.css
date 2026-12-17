@@ -43,11 +43,9 @@
 @keyframes match-glow {
   0%, 100% {
     box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.7);
-    transform: scale(1);
   }
   50% {
     box-shadow: 0 0 0 10px rgba(250, 204, 21, 0);
-    transform: scale(1.07);
   }
 }
 
@@ -81,8 +79,61 @@
   75% { transform: rotate(4deg); }
 }
 
+@keyframes card-flip {
+  0% {
+    transform: perspective(600px) rotateY(82deg) scale(0.92);
+    opacity: 0.35;
+  }
+  65% {
+    transform: perspective(600px) rotateY(-8deg) scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: perspective(600px) rotateY(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes card-deal {
+  0% {
+    transform: translateY(-18px) scale(0.84);
+    opacity: 0;
+  }
+  70% {
+    transform: translateY(2px) scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes capture-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.72), 0 8px 20px -4px rgba(245, 158, 11, 0.45);
+    transform: translateY(-2px) scale(1.01);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(16, 185, 129, 0), 0 12px 24px -4px rgba(245, 158, 11, 0.6);
+    transform: translateY(-4px) scale(1.04);
+  }
+}
+
 .animate-card-pop {
   animation: card-pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.animate-card-flip {
+  animation: card-flip 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-card-deal {
+  animation: card-deal 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.animate-capture-pulse {
+  animation: capture-pulse 0.65s ease-in-out infinite;
 }
 
 .animate-match-glow {
@@ -106,4 +157,23 @@
   padding-bottom: max(14px, env(safe-area-inset-bottom));
   padding-left: max(12px, env(safe-area-inset-left));
   padding-right: max(12px, env(safe-area-inset-right));
+}
+
+.animate-capture-pulse button:disabled {
+  opacity: 1;
+}
+
+.animate-capture-pulse .animate-match-glow {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-card-pop, .animate-card-deal, .animate-card-flip,
+  .animate-capture-pulse, .animate-match-glow {
+    animation: none;
+  }
+
+  .animate-capture-pulse {
+    outline: 3px solid #10b981;
+  }
 }

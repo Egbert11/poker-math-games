@@ -1,3 +1,4 @@
+import { useGameTimer, useShowcase } from '../lib/useSafeTimers';
 import { Volume2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CompanionBar } from '../components/CompanionBar';
@@ -26,6 +27,9 @@ export function NumberCodeGameView({
   const [state, setState] = useState<NumberCodeState>(() => initNumberCodeGame(difficulty));
   const [mood, setMood] = useState<CompanionMood>('happy');
   const [message, setMessage] = useState('听听数字密码，按顺序点出卡片吧！');
+  const complete = state.status !== 'playing';
+  const showingFinal = useShowcase(state.status === 'finished' ? state : null, 680);
+  const placing = useShowcase(state.babyProgress ? `${state.round}-${state.babyProgress}` : null, 280);
   const recordedRef = useRef(false);
 
   const speakCode = useCallback(
@@ -49,12 +53,12 @@ export function NumberCodeGameView({
   }, [startCode, startMuted]);
 
   useEffect(() => {
-    if (state.status === 'finished' && !recordedRef.current) {
+    if (!showingFinal && state.status === 'finished' && !recordedRef.current) {
       recordedRef.current = true;
       onFinishGame(state.babyScore > state.aiScore ? 3 : state.babyScore === state.aiScore ? 2 : 1);
       audioEngine.playVictory(!muted);
     }
-  }, [state.status, state.babyScore, state.aiScore, muted, onFinishGame]);
+  }, [showingFinal, state.status, state.babyScore, state.aiScore, muted, onFinishGame]);
 
   useEffect(() => {
     if (state.status !== 'playing') return;
@@ -66,7 +70,7 @@ export function NumberCodeGameView({
   }, [state.status, difficulty]);
 
   const handleTapBabyCard = (rank: CardRank) => {
-    if (state.status !== 'playing') return;
+    if (placing || complete) return;
     audioEngine.unlock();
     const { nextState, correct } = tapNumberCodeCard(state, 'baby', rank);
     if (correct) {
@@ -87,7 +91,7 @@ export function NumberCodeGameView({
     }
   };
 
-  const handleNextRound = () => {
+  useGameTimer(state.status === 'round-won' ? 680 : null, () => {
     const nextRound = state.round + 1;
     const fresh = createNumberCodeRound(
       difficulty,
@@ -100,14 +104,14 @@ export function NumberCodeGameView({
     setMood('happy');
     setMessage('新密码来啦！快按顺序点出来！');
     speakCode(fresh.code);
-  };
+  });
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-3">
       <CompanionBar
         companion={companion}
         mood={mood}
-        message={message}
+        message={complete ? `${state.roundWinner === 'baby' ? '宝宝' : COMPANIONS[companion].shortName}找齐了整串密码！` : message}
         babyScore={state.babyScore}
         aiScore={state.aiScore}
         scoreUnit="轮"
@@ -121,6 +125,7 @@ export function NumberCodeGameView({
           </span>
           <button
             type="button"
+            disabled={complete}
             onClick={() => {
               audioEngine.unlock();
               speakCode(state.code);
@@ -134,16 +139,16 @@ export function NumberCodeGameView({
 
         {/* Code Display Slots */}
         <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-violet-200 bg-violet-50/80 p-3">
-          <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-3.5">
+          <div className={`flex flex-wrap items-center justify-center gap-1.5 rounded-2xl sm:gap-3.5 ${complete ? 'animate-capture-pulse' : ''}`}>
             {state.code.map((digit, i) => {
-              const unlocked = i < state.babyProgress;
+              const unlocked = complete || i < state.babyProgress;
               const isCurrent = i === state.babyProgress;
               return (
                 <div
                   key={`${digit}-${i}`}
                   className={`flex h-11 w-11 items-center justify-center rounded-2xl border-2 text-xl font-black transition-all sm:h-15 sm:w-15 sm:text-3xl ${
                     unlocked
-                      ? 'border-emerald-400 bg-emerald-500 text-white shadow-sm'
+                      ? 'animate-card-pop border-emerald-400 bg-emerald-500 text-white shadow-sm'
                       : isCurrent
                         ? 'border-amber-400 bg-white text-violet-700 ring-4 ring-amber-200'
                         : 'border-violet-200 bg-white text-violet-400'
@@ -172,7 +177,7 @@ export function NumberCodeGameView({
                 size="xs"
                 dimmed={alreadyDone}
                 highlighted={difficulty === 'gentle' && isTarget && state.status === 'playing'}
-                disabled={alreadyDone || state.status !== 'playing'}
+                disabled={placing || alreadyDone || state.status !== 'playing'}
                 badgeText={card.rank >= 11 ? String(card.rank) : undefined}
                 onClick={() => handleTapBabyCard(card.rank)}
               />
@@ -180,21 +185,15 @@ export function NumberCodeGameView({
           })}
         </div>
 
-        {state.status === 'round-won' ? (
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={handleNextRound}
-              className="min-h-[52px] cursor-pointer rounded-2xl border-2 border-b-4 border-emerald-500 border-b-emerald-600 bg-emerald-500 px-8 py-2.5 text-base font-black text-white shadow-md active:translate-y-0.5 active:border-b-2"
-            >
-              🔓 下一轮密码 →
-            </button>
+        {complete ? (
+          <div role="status" className="text-center text-lg font-black text-emerald-800">
+            {state.roundWinner === 'baby' ? '宝宝' : COMPANIONS[companion].shortName}解锁成功！
           </div>
         ) : null}
       </section>
 
       <ResultModal
-        open={state.status === 'finished'}
+        open={!showingFinal && state.status === 'finished'}
         gameTitle="数字密码"
         babyScore={state.babyScore}
         aiScore={state.aiScore}

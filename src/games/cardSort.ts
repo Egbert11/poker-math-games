@@ -9,6 +9,8 @@ export interface CardSortState {
   sortMode: SortMode;
   babyQueue: PokerCard[];
   aiQueue: PokerCard[];
+  lastBabyCard: PokerCard | null;
+  lastAiCard: PokerCard | null;
   babySortedCount: number;
   aiSortedCount: number;
   totalPerPlayer: number;
@@ -42,6 +44,8 @@ export function initCardSortGame(
     sortMode: mode,
     babyQueue,
     aiQueue,
+    lastBabyCard: null,
+    lastAiCard: null,
     babySortedCount: 0,
     aiSortedCount: 0,
     totalPerPlayer: count,
@@ -82,6 +86,7 @@ export function sortBabyCard(
     correct: true,
     nextState: {
       ...state,
+      lastBabyCard: topCard,
       babyQueue: rest,
       babySortedCount: nextCount,
       winner: finished ? 'baby' : state.winner,
@@ -92,11 +97,12 @@ export function sortBabyCard(
 
 export function stepAiCardSort(state: CardSortState): CardSortState {
   if (state.status !== 'playing' || state.aiQueue.length === 0) return state;
-  const [, ...rest] = state.aiQueue;
+  const [topCard, ...rest] = state.aiQueue;
   const nextCount = state.aiSortedCount + 1;
   const finished = rest.length === 0;
   return {
     ...state,
+    lastAiCard: topCard,
     aiQueue: rest,
     aiSortedCount: nextCount,
     winner: finished ? 'ai' : state.winner,

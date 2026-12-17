@@ -12,7 +12,7 @@ export interface BigFishState {
   aiWon: PokerCard[];
   roundWinner: 'baby' | 'ai' | 'tie' | null;
   isTieBreaker: boolean;
-  status: 'ready' | 'revealed' | 'finished';
+  status: 'ready' | 'comparing' | 'revealed' | 'finished';
 }
 
 export function initBigFishGame(
@@ -39,8 +39,11 @@ export function initBigFishGame(
   };
 }
 
-export function flipBigFishRound(state: BigFishState): BigFishState {
-  if (state.status === 'finished') return state;
+/**
+ * Step 1: Flips both players' top cards onto the arena for visual comparison without collecting yet.
+ */
+export function revealBigFishCards(state: BigFishState): BigFishState {
+  if (state.status === 'finished' || state.status === 'comparing') return state;
   if (state.babyDeck.length === 0 || state.aiDeck.length === 0) {
     return { ...state, status: 'finished' };
   }
@@ -58,33 +61,57 @@ export function flipBigFishRound(state: BigFishState): BigFishState {
     roundWinner = 'tie';
   }
 
-  const nextBabyWon = roundWinner === 'baby' ? [...state.babyWon, ...nextPot] : state.babyWon;
-  const nextAiWon = roundWinner === 'ai' ? [...state.aiWon, ...nextPot] : state.aiWon;
-
-  const isOut = restBaby.length === 0 || restAi.length === 0;
-  // If tie happens on the very last card, split pot fairly (1 each)
-  let finalBabyWon = nextBabyWon;
-  let finalAiWon = nextAiWon;
-  let finalPot = roundWinner === 'tie' ? nextPot : [];
-
-  if (isOut && roundWinner === 'tie') {
-    const halfPot = Math.ceil(nextPot.length / 2);
-    finalBabyWon = [...nextBabyWon, ...nextPot.slice(0, halfPot)];
-    finalAiWon = [...nextAiWon, ...nextPot.slice(halfPot)];
-    finalPot = [];
-  }
-
   return {
     ...state,
     babyDeck: restBaby,
     aiDeck: restAi,
     babyCard,
     aiCard,
+    pot: nextPot,
+    roundWinner,
+    isTieBreaker: false,
+    status: 'comparing',
+  };
+}
+
+/**
+ * Step 2: Collects the compared arena cards into the winner's basket (or leaves them in the tie pot).
+ */
+export function collectBigFishRound(state: BigFishState): BigFishState {
+  if (state.status !== 'comparing') return state;
+
+  const { roundWinner, pot } = state;
+  const nextBabyWon = roundWinner === 'baby' ? [...state.babyWon, ...pot] : state.babyWon;
+  const nextAiWon = roundWinner === 'ai' ? [...state.aiWon, ...pot] : state.aiWon;
+
+  const isOut = state.babyDeck.length === 0 || state.aiDeck.length === 0;
+  let finalBabyWon = nextBabyWon;
+  let finalAiWon = nextAiWon;
+  let finalPot = roundWinner === 'tie' ? pot : [];
+
+  if (isOut && roundWinner === 'tie') {
+    const halfPot = Math.ceil(pot.length / 2);
+    finalBabyWon = [...nextBabyWon, ...pot.slice(0, halfPot)];
+    finalAiWon = [...nextAiWon, ...pot.slice(halfPot)];
+    finalPot = [];
+  }
+
+  return {
+    ...state,
+    babyCard: null,
+    aiCard: null,
     pot: finalPot,
     babyWon: finalBabyWon,
     aiWon: finalAiWon,
-    roundWinner,
     isTieBreaker: !isOut && roundWinner === 'tie',
     status: isOut ? 'finished' : 'revealed',
   };
+}
+
+/**
+ * Single-step convenience helper (flips and immediately collects).
+ */
+export function flipBigFishRound(state: BigFishState): BigFishState {
+  if (state.status === 'comparing') return state;
+  return collectBigFishRound(revealBigFishCards(state));
 }

@@ -95,10 +95,10 @@ export function CompanionBar({
   const profile = COMPANIONS[companion];
 
   return (
-    <div className="mx-auto grid w-full max-w-4xl grid-cols-1 gap-2 sm:grid-cols-[auto_1fr_auto] sm:items-center">
+    <div className="mx-auto grid w-full max-w-4xl grid-cols-2 gap-2 sm:grid-cols-[auto_1fr_auto] sm:items-center">
       {/* Baby Score Pill */}
       <div
-        className={`flex items-center justify-between gap-3 rounded-2xl border-2 px-3.5 py-2 shadow-sm transition-all sm:justify-start ${
+        className={`flex items-center justify-between gap-1 rounded-2xl border-2 px-2 py-1 sm:gap-3 sm:px-3.5 sm:py-2 shadow-sm transition-all sm:justify-start ${
           activeTurn === 'baby' || activeTurn === 'both'
             ? 'border-sky-400 bg-sky-50 ring-2 ring-sky-200'
             : 'border-white/90 bg-white/85'
@@ -123,7 +123,7 @@ export function CompanionBar({
       </div>
 
       {/* Speech Bubble */}
-      <div className="flex items-center gap-2.5 rounded-2xl border-2 border-amber-200 bg-white/90 px-3 py-2 shadow-sm">
+      <div className="col-span-2 row-start-2 flex items-center gap-2.5 rounded-2xl sm:col-span-1 sm:row-start-auto border-2 border-amber-200 bg-white/90 px-3 py-2 shadow-sm">
         <div className={mood === 'cheering' ? 'animate-wiggle shrink-0' : 'animate-gentle-bob shrink-0'}>
           <CompanionAvatar companion={companion} mood={mood} className="h-11 w-11 sm:h-12 sm:w-12" />
         </div>
@@ -136,13 +136,13 @@ export function CompanionBar({
               </span>
             ) : null}
           </div>
-          <p className="text-sm font-bold leading-snug text-slate-700">{message}</p>
+          <p aria-live="polite" className="text-sm font-bold leading-snug text-slate-700">{message}</p>
         </div>
       </div>
 
       {/* Partner Score Pill */}
       <div
-        className={`flex items-center justify-between gap-3 rounded-2xl border-2 px-3.5 py-2 shadow-sm transition-all sm:justify-end ${
+        className={`flex items-center justify-between gap-1 rounded-2xl border-2 px-2 py-1 sm:gap-3 sm:px-3.5 sm:py-2 shadow-sm transition-all sm:justify-end ${
           activeTurn === 'ai'
             ? 'border-amber-400 bg-amber-50 ring-2 ring-amber-200'
             : 'border-white/90 bg-white/85'

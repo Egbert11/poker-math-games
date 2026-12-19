@@ -1,3 +1,4 @@
+import { CARD_RESULT_MS } from './cardTiming';
 import { useShowcase } from '../lib/useSafeTimers';
 import { useEffect, useRef, useState } from 'react';
 import { CompanionBar } from '../components/CompanionBar';
@@ -35,7 +36,7 @@ export function NumberDragonGameView({
   const [mood, setMood] = useState<CompanionMood>('happy');
   const [message, setMessage] = useState('按顺序找到下一张数字牌，排成一条龙！');
   const placing = useShowcase(state.babyPlaced.at(-1) ?? null, 320);
-  const showingFinal = useShowcase(state.status === 'finished' ? state : null, 680);
+  const showingFinal = useShowcase(state.status === 'finished' ? state : null, CARD_RESULT_MS);
   const locked = placing || state.status === 'finished';
   const recordedRef = useRef(false);
 

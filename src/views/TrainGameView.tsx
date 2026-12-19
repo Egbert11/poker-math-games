@@ -1,3 +1,4 @@
+import { CARD_REVEAL_MS, CARD_RESULT_MS } from './cardTiming';
 import { useGameTimer } from '../lib/useSafeTimers';
 import { Sparkles, TrainFront } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -44,7 +45,7 @@ export function TrainGameView({
     audioEngine.playVictory(!muted);
   }, [modalOpen, state, onFinishGame, muted]);
 
-  useGameTimer(turnStep === 'landed' ? 580 : null, () => {
+  useGameTimer(turnStep === 'landed' ? CARD_REVEAL_MS : null, () => {
     if (!state.pendingCapture) {
       setTurnStep('idle');
       return;
@@ -57,7 +58,7 @@ export function TrainGameView({
     setTurnStep('capturing');
   });
 
-  useGameTimer(turnStep === 'capturing' ? 820 : null, () => {
+  useGameTimer(turnStep === 'capturing' ? CARD_RESULT_MS : null, () => {
     setState(resolveTrainCapture(state));
     setTurnStep('idle');
   });

@@ -1,3 +1,4 @@
+import { CARD_RESULT_MS } from './cardTiming';
 import { useGameTimer, useShowcase } from '../lib/useSafeTimers';
 import { Volume2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -28,7 +29,7 @@ export function NumberCodeGameView({
   const [mood, setMood] = useState<CompanionMood>('happy');
   const [message, setMessage] = useState('听听数字密码，按顺序点出卡片吧！');
   const complete = state.status !== 'playing';
-  const showingFinal = useShowcase(state.status === 'finished' ? state : null, 680);
+  const showingFinal = useShowcase(state.status === 'finished' ? state : null, CARD_RESULT_MS);
   const placing = useShowcase(state.babyProgress ? `${state.round}-${state.babyProgress}` : null, 280);
   const recordedRef = useRef(false);
 
@@ -91,7 +92,7 @@ export function NumberCodeGameView({
     }
   };
 
-  useGameTimer(state.status === 'round-won' ? 680 : null, () => {
+  useGameTimer(state.status === 'round-won' ? CARD_RESULT_MS : null, () => {
     const nextRound = state.round + 1;
     const fresh = createNumberCodeRound(
       difficulty,

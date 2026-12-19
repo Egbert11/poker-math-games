@@ -1,8 +1,8 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { GameHeader } from './components/GameHeader';
 import { GAMES_CATALOG } from './data/gamesCatalog';
 import { audioEngine } from './lib/audio';
-import { loadSettings, loadStars, saveGameStars, saveSettings } from './lib/storage';
+import { loadSettings, loadStars, saveGameStars, saveSettings, type UserSettings } from './lib/storage';
 import type { CompanionId, Difficulty, GameId, StarsProgress } from './types/poker';
 import { BigFishGameView } from './views/BigFishGameView';
 import { Blackjack21GameView } from './views/Blackjack21GameView';
@@ -25,22 +25,28 @@ export function App() {
   const [difficulty, setDifficulty] = useState<Difficulty>(initial.difficulty);
   const [companion, setCompanion] = useState<CompanionId>(initial.companion);
   const [muted, setMuted] = useState<boolean>(initial.muted);
+  const [musicEnabled, setMusicEnabled] = useState(initial.musicEnabled);
+  const [musicVolume, setMusicVolume] = useState(initial.musicVolume);
   const [stars, setStars] = useState<StarsProgress>(() => loadStars());
   const [activeGameId, setActiveGameId] = useState<GameId | null>(null);
   const [restartKey, setRestartKey] = useState(0);
 
   const persist = useCallback(
-    (next: { difficulty?: Difficulty; companion?: CompanionId; muted?: boolean }) => {
+    (next: Partial<UserSettings>) => {
       const updated = {
         difficulty: next.difficulty ?? difficulty,
         companion: next.companion ?? companion,
         muted: next.muted ?? muted,
         speechEnabled: !(next.muted ?? muted),
+        musicEnabled: next.musicEnabled ?? musicEnabled,
+        musicVolume: next.musicVolume ?? musicVolume,
       };
       saveSettings(updated);
     },
-    [difficulty, companion, muted],
+    [difficulty, companion, muted, musicEnabled, musicVolume],
   );
+
+  useEffect(() => () => audioEngine.setMusic(false, 0), []);
 
   const handleToggleMuted = useCallback(() => {
     const next = !muted;
@@ -50,36 +56,56 @@ export function App() {
       audioEngine.unlock();
       audioEngine.playTap(true);
     }
+    audioEngine.setMusic(!next && musicEnabled, musicVolume / 100);
     setMuted(next);
     persist({ muted: next });
-  }, [muted, persist]);
+  }, [muted, musicEnabled, musicVolume, persist]);
+
+  const musicControl = {
+    enabled: musicEnabled,
+    volume: musicVolume,
+    onToggle: () => {
+      const next = !musicEnabled;
+      audioEngine.setMusic(next && !muted, musicVolume / 100);
+      setMusicEnabled(next);
+      persist({ musicEnabled: next });
+    },
+    onChangeVolume: (volume: number) => {
+      audioEngine.setMusic(musicEnabled && !muted, volume / 100);
+      setMusicVolume(volume);
+      persist({ musicVolume: volume });
+    },
+  };
 
   const handleChangeDifficulty = useCallback(
     (next: Difficulty) => {
       audioEngine.playTap(!muted);
+      audioEngine.setMusic(!muted && musicEnabled, musicVolume / 100);
       setDifficulty(next);
       persist({ difficulty: next });
     },
-    [muted, persist],
+    [muted, musicEnabled, musicVolume, persist],
   );
 
   const handleChangeCompanion = useCallback(
     (next: CompanionId) => {
       audioEngine.playTap(!muted);
+      audioEngine.setMusic(!muted && musicEnabled, musicVolume / 100);
       setCompanion(next);
       persist({ companion: next });
     },
-    [muted, persist],
+    [muted, musicEnabled, musicVolume, persist],
   );
 
   const handleSelectGame = useCallback(
     (gameId: GameId) => {
       audioEngine.unlock();
       audioEngine.playTap(!muted);
+      audioEngine.setMusic(!muted && musicEnabled, musicVolume / 100);
       setActiveGameId(gameId);
       setRestartKey((k) => k + 1);
     },
-    [muted],
+    [muted, musicEnabled, musicVolume],
   );
 
   const handleBackToLobby = useCallback(() => {
@@ -103,6 +129,7 @@ export function App() {
         difficulty={difficulty}
         companion={companion}
         muted={muted}
+        musicControl={musicControl}
         stars={stars}
         onSelectGame={handleSelectGame}
         onChangeDifficulty={handleChangeDifficulty}
@@ -129,6 +156,7 @@ export function App() {
         difficulty={difficulty}
         companion={companion}
         muted={muted}
+        musicControl={musicControl}
         onBack={handleBackToLobby}
         onRestart={() => {
           audioEngine.stopSpeech();

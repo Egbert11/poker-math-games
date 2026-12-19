@@ -1,3 +1,4 @@
+import { CARD_REVEAL_MS } from './cardTiming';
 import { useGameTimer, useShowcase } from '../lib/useSafeTimers';
 import { usePairShowcase } from './usePairShowcase';
 import { Fish } from 'lucide-react';
@@ -50,7 +51,7 @@ export function EatSmallFishGameView({
       : `${COMPANIONS[companion].shortName}正在找两条小鱼…`);
   });
   const pondPairs = findPondPairs(state.pond, state.targetCard.rank);
-  const flipping = useShowcase(state.targetCard, 420);
+  const flipping = useShowcase(state.targetCard, CARD_REVEAL_MS);
   const busy = flipping || !!pair || state.status === 'finished';
   const locked = busy || state.turn !== 'baby';
   useGameTimer(!busy && state.turn === 'ai' ? 680 : null, () => {

@@ -1,3 +1,4 @@
+import { CARD_RESULT_MS } from './cardTiming';
 import { useGameTimer } from '../lib/useSafeTimers';
 import { useEffect, useRef, useState } from 'react';
 import { CompanionBar } from '../components/CompanionBar';
@@ -71,7 +72,7 @@ export function PatternFindGameView({
     }
   };
 
-  useGameTimer(state.status === 'round-feedback' ? 760 : null, () => {
+  useGameTimer(state.status === 'round-feedback' ? CARD_RESULT_MS : null, () => {
     const next = nextPatternRound(state);
     setState(next);
     if (next.status === 'playing') {

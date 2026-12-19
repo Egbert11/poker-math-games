@@ -1,12 +1,14 @@
 import { ArrowLeft, HelpCircle, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { useState } from 'react';
 import type { CompanionId, Difficulty, GameMeta } from '../types/poker';
+import { MusicControl, type MusicControlProps } from './MusicControl';
 
 interface GameHeaderProps {
   game: GameMeta;
   difficulty: Difficulty;
   companion: CompanionId;
   muted: boolean;
+  musicControl: MusicControlProps;
   onBack: () => void;
   onRestart: () => void;
   onToggleDifficulty: (next: Difficulty) => void;
@@ -19,6 +21,7 @@ export function GameHeader({
   difficulty,
   companion,
   muted,
+  musicControl,
   onBack,
   onRestart,
   onToggleDifficulty,
@@ -110,7 +113,7 @@ export function GameHeader({
             <span className="hidden sm:inline">重玩</span>
           </button>
 
-          {/* Mute switch (top right) */}
+          <MusicControl {...musicControl} />
           <button
             type="button"
             onClick={onToggleMuted}

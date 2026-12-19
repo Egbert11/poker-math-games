@@ -1,3 +1,4 @@
+import { CARD_REVEAL_MS } from './cardTiming';
 import { useGameTimer, useShowcase } from '../lib/useSafeTimers';
 import { usePairShowcase } from './usePairShowcase';
 import { useEffect, useRef, useState } from 'react';
@@ -38,7 +39,7 @@ export function MakeTenGameView({
       ? '收好啦！还能继续凑或换伙伴翻牌！'
       : '收好啦！轮到宝宝啦！');
   });
-  const flipping = useShowcase(state.hasFlippedThisTurn ? state.deck : null, 420);
+  const flipping = useShowcase(state.hasFlippedThisTurn ? state.deck : null, CARD_REVEAL_MS);
   const busy = flipping || !!pair || state.status === 'finished';
   const locked = busy || state.turn !== 'baby';
   const partner = COMPANIONS[companion].shortName;

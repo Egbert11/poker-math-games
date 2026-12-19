@@ -1,3 +1,4 @@
+import { CARD_REVEAL_MS, CARD_RESULT_MS } from './cardTiming';
 import { useGameTimer, useShowcase } from '../lib/useSafeTimers';
 import { Hand } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -28,7 +29,7 @@ export function MultiplesGameView({
   const [message, setMessage] = useState('轮流出牌，发现 2 倍或 3 倍关系就快拍大按钮！');
   const [claim, setClaim] = useState<MultiplesState | null>(null);
   const lastCard = state.track.at(-1);
-  const landing = useShowcase(state.lastClaimer ? null : lastCard ?? null, 520);
+  const landing = useShowcase(state.lastClaimer ? null : lastCard ?? null, CARD_REVEAL_MS);
   const match = landing ? null : state.activeMatch;
   const locked = landing || !!claim || state.status === 'finished';
   const partner = COMPANIONS[companion].shortName;
@@ -70,7 +71,7 @@ export function MultiplesGameView({
 
   useGameTimer(!locked && !match && state.turn === 'ai' ? 750 : null, () => play('ai'));
   useGameTimer(!locked && match ? (difficulty === 'gentle' ? 4200 : 1950) : null, () => slap('ai'));
-  useGameTimer(claim ? 760 : null, () => {
+  useGameTimer(claim ? CARD_RESULT_MS : null, () => {
     if (!claim) return;
     setState(claim);
     setClaim(null);

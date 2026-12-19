@@ -1,3 +1,4 @@
+import { CARD_REVEAL_MS } from './cardTiming';
 import { useGameTimer } from '../lib/useSafeTimers';
 import { Fish, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -8,13 +9,16 @@ import { COMPANIONS } from '../data/gamesCatalog';
 import {
   collectBigFishRound,
   initBigFishGame,
-  revealBigFishCards,
+  revealBigFishAiCard,
+  revealBigFishBabyCard,
   type BigFishState,
 } from '../games/bigFish';
 import { audioEngine } from '../lib/audio';
 import { getRankDisplay, getRankSpeech } from '../lib/deck';
 import type { CompanionMood } from '../types/poker';
 import type { GameViewProps } from './types';
+
+const startMessage = '先翻电脑伙伴的牌，看看它抽到了几！';
 
 export function BigFishGameView({
   difficulty,
@@ -24,18 +28,16 @@ export function BigFishGameView({
   onBackToLobby,
 }: GameViewProps) {
   const [state, setState] = useState<BigFishState>(() => initBigFishGame(difficulty));
-  const [modalOpen, setModalOpen] = useState(false);
   const [mood, setMood] = useState<CompanionMood>('happy');
-  const [message, setMessage] = useState('点击“一起亮牌”，看看谁是大鱼！');
+  const [message, setMessage] = useState(startMessage);
   const recordedRef = useRef(false);
 
   const [revealing, setRevealing] = useState(false);
+  const canFlipAi = state.status === 'ready' || state.status === 'revealed';
+  const canFlipBaby = state.status === 'ai-revealed';
   const isComparing = state.status === 'comparing' && !revealing;
   const lastHand = !state.babyDeck.length;
   const partner = COMPANIONS[companion].shortName;
-  useGameTimer(isComparing ? 820 : null, () => {
-    setState(collectBigFishRound(state));
-  });
 
   useEffect(() => {
     if (state.status !== 'finished') return;
@@ -48,12 +50,23 @@ export function BigFishGameView({
     }
   }, [state.status, state.babyWon.length, state.aiWon.length, muted, onFinishGame]);
 
-  useGameTimer(state.status === 'finished' ? 750 : null, () => setModalOpen(true));
-
-  const handleFlip = () => {
-    if (state.status === 'finished' || state.status === 'comparing') return;
+  const handleFlipAi = () => {
+    if (!canFlipAi) return;
     audioEngine.unlock();
-    const next = revealBigFishCards(state);
+    const next = revealBigFishAiCard(state);
+    setState(next);
+    if (!next.aiCard) return;
+    const rank = next.aiCard.rank;
+    audioEngine.playFlip(!muted);
+    audioEngine.speak(`${partner}翻到了${getRankSpeech(rank)}，轮到宝宝翻牌啦！`, !muted);
+    setMood('thinking');
+    setMessage(`${partner}翻到了 ${getRankDisplay(rank)}，轮到宝宝翻自己的牌啦！`);
+  };
+
+  const handleFlipBaby = () => {
+    if (!canFlipBaby) return;
+    audioEngine.unlock();
+    const next = revealBigFishBabyCard(state);
     if (next === state) return;
     setState(next);
     setRevealing(true);
@@ -61,7 +74,17 @@ export function BigFishGameView({
     setMessage('双方亮牌啦，看看哪条鱼更大？');
   };
 
-  useGameTimer(revealing ? 400 : null, () => {
+  const handleCollect = () => {
+    if (!isComparing) return;
+    const next = collectBigFishRound(state);
+    audioEngine.stopSpeech();
+    audioEngine.playTap(!muted);
+    setState(next);
+    setMood('happy');
+    setMessage(next.isTieBreaker ? '平局啦！先翻电脑伙伴的下一张牌。' : startMessage);
+  };
+
+  useGameTimer(revealing ? CARD_REVEAL_MS : null, () => {
     setRevealing(false);
     const next = state;
     if (next.babyCard && next.aiCard) {
@@ -73,12 +96,12 @@ export function BigFishGameView({
         audioEngine.playMatch(!muted);
         audioEngine.speak(`${bStr} 比 ${aStr} 大，宝宝的大鱼吃掉小鱼啦！`, !muted);
         setMood('cheering');
-        setMessage(`太棒啦！${bLabel} > ${aLabel}，宝宝的大鱼吃掉小鱼，收走 ${next.pot.length} 张牌！`);
+        setMessage(`太棒啦！${bLabel} > ${aLabel}，宝宝可以收走 ${next.pot.length} 张牌！`);
       } else if (next.roundWinner === 'ai') {
         audioEngine.speak(`${aStr} 比 ${bStr} 大，${COMPANIONS[companion].shortName}赢啦！`, !muted);
         setMood('proud');
         setMessage(
-          `${aLabel} > ${bLabel}，这轮${COMPANIONS[companion].shortName}的大鱼吃掉小鱼，收走 ${next.pot.length} 张牌～`,
+          `${aLabel} > ${bLabel}，这轮${partner}可以收走 ${next.pot.length} 张牌～`,
         );
       } else {
         audioEngine.playTap(!muted);
@@ -99,7 +122,7 @@ export function BigFishGameView({
         babyScore={state.babyWon.length}
         aiScore={state.aiWon.length}
         scoreUnit="条"
-        activeTurn={state.status !== 'finished' ? 'both' : null}
+        activeTurn={canFlipBaby ? 'baby' : null}
       />
 
       <section className="flex flex-1 flex-col justify-between rounded-3xl border-4 border-sky-200 bg-white/85 p-4 shadow-md sm:p-6">
@@ -174,6 +197,8 @@ export function BigFishGameView({
                 card={{ id: 'back-b', suit: 'spade', rank: 1 }}
                 size="lg"
                 faceDown
+                onClick={canFlipBaby ? handleFlipBaby : undefined}
+                ariaLabel={canFlipBaby ? '翻开宝宝的牌' : undefined}
               />
             )}
             {difficulty === 'gentle' && state.babyCard ? (
@@ -222,7 +247,7 @@ export function BigFishGameView({
               <div
                 key={state.aiCard.id}
                 className={
-                  revealing ? 'animate-card-flip' : state.roundWinner !== 'baby' ? 'animate-capture-pulse rounded-3xl' : ''
+                  isComparing && state.roundWinner !== 'baby' ? 'animate-capture-pulse rounded-3xl' : 'animate-card-flip'
                 }
               >
                 <PlayingCard
@@ -244,6 +269,8 @@ export function BigFishGameView({
                 card={{ id: 'back-a', suit: 'heart', rank: 1 }}
                 size="lg"
                 faceDown
+                onClick={canFlipAi ? handleFlipAi : undefined}
+                ariaLabel={canFlipAi ? '翻开电脑伙伴的牌' : undefined}
               />
             )}
             {difficulty === 'gentle' && state.aiCard ? (
@@ -262,23 +289,21 @@ export function BigFishGameView({
         <div className="flex justify-center">
           <button
             type="button"
-            onClick={handleFlip}
-            disabled={state.status === 'finished' || state.status === 'comparing'}
+            onClick={canFlipAi ? handleFlipAi : canFlipBaby ? handleFlipBaby : handleCollect}
+            disabled={revealing || state.status === 'finished'}
             className="min-h-[56px] w-full max-w-xs cursor-pointer rounded-2xl border-2 border-b-4 border-sky-500 border-b-sky-600 bg-sky-500 px-6 py-3 text-lg font-black text-white shadow-md transition-all hover:bg-sky-400 active:translate-y-0.5 active:border-b-2 disabled:cursor-not-allowed disabled:opacity-55"
           >
-            {revealing ? '🐟 亮牌中…' : isComparing
-              ? '⚔️ 比大小收牌中…'
-              : state.status === 'finished'
-                ? '🎉 本局比完啦！'
-                : state.isTieBreaker
-                  ? '⚡ 加赛亮牌！'
-                  : '🐟 一起亮牌！'}
+            {canFlipAi ? '电脑伙伴翻牌'
+              : canFlipBaby ? '宝宝翻牌'
+                : revealing ? '亮牌中…'
+                  : state.status === 'finished' ? '本局比完啦！'
+                    : lastHand ? '查看结果' : '下一张'}
           </button>
         </div>
       </section>
 
       <ResultModal
-        open={modalOpen}
+        open={state.status === 'finished'}
         gameTitle="大鱼吃小鱼"
         babyScore={state.babyWon.length}
         aiScore={state.aiWon.length}
@@ -286,9 +311,8 @@ export function BigFishGameView({
         companion={companion}
         onReplay={() => {
           setState(initBigFishGame(difficulty));
-          setModalOpen(false);
           setMood('happy');
-          setMessage('点击“一起亮牌”，看看谁是大鱼！');
+          setMessage(startMessage);
           recordedRef.current = false;
         }}
         onBackToLobby={onBackToLobby}

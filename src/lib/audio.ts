@@ -1,5 +1,10 @@
+import { renderBackgroundMusic } from './backgroundMusic';
+
 class PokerAudioEngine {
   private ctx: AudioContext | null = null;
+  private musicBuffer: Promise<AudioBuffer> | null = null;
+  private musicGain: GainNode | null = null;
+  private musicSource: AudioBufferSourceNode | null = null;
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -37,6 +42,44 @@ class PokerAudioEngine {
     } catch {
       // Ignore
     }
+  }
+
+  setMusic(enabled: boolean, volume: number): void {
+    if (!enabled) {
+      this.musicSource?.stop();
+      this.musicSource?.disconnect();
+      this.musicGain?.disconnect();
+      this.musicSource = null;
+      this.musicGain = null;
+      return;
+    }
+
+    const ctx = this.ensureContext();
+    if (!ctx || typeof OfflineAudioContext === 'undefined') return;
+    if (this.musicGain) {
+      this.musicGain.gain.setTargetAtTime(volume, ctx.currentTime, 0.04);
+      return;
+    }
+
+    const gain = ctx.createGain();
+    gain.gain.value = volume;
+    gain.connect(ctx.destination);
+    this.musicGain = gain;
+    this.musicBuffer ??= Promise.resolve().then(renderBackgroundMusic).catch((error: unknown) => {
+      this.musicBuffer = null;
+      throw error;
+    });
+    void this.musicBuffer.then((buffer) => {
+      if (this.musicGain !== gain) return;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      source.connect(gain);
+      source.start();
+      this.musicSource = source;
+    }).catch(() => {
+      if (this.musicGain === gain) this.setMusic(false, 0);
+    });
   }
 
   playTap(enabled: boolean): void {

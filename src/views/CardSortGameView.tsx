@@ -1,3 +1,4 @@
+import { CARD_REVEAL_MS, CARD_RESULT_MS } from './cardTiming';
 import { useShowcase } from '../lib/useSafeTimers';
 import { useEffect, useRef, useState } from 'react';
 import { CompanionBar } from '../components/CompanionBar';
@@ -33,8 +34,8 @@ export function CardSortGameView({
   );
   const [mood, setMood] = useState<CompanionMood>('happy');
   const [message, setMessage] = useState('看看牌的颜色或花色，点下面对应的篮子！');
-  const placing = useShowcase(state.lastBabyCard, 420);
-  const showingFinal = useShowcase(state.status === 'finished' ? state : null, 680);
+  const placing = useShowcase(state.lastBabyCard, CARD_REVEAL_MS);
+  const showingFinal = useShowcase(state.status === 'finished' ? state : null, CARD_RESULT_MS);
   const locked = placing || state.status === 'finished';
   const recordedRef = useRef(false);
 

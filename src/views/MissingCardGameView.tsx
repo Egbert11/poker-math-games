@@ -1,3 +1,4 @@
+import { CARD_RESULT_MS } from './cardTiming';
 import { useGameTimer } from '../lib/useSafeTimers';
 import { Eye, Moon, Sun } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -93,7 +94,7 @@ export function MissingCardGameView({
     }
   };
 
-  useGameTimer(state.phase === 'round-result' ? 760 : null, () => {
+  useGameTimer(state.phase === 'round-result' ? CARD_RESULT_MS : null, () => {
     if (state.round >= state.totalRounds) {
       setState((prev) => ({ ...prev, phase: 'finished' }));
       return;

@@ -2,6 +2,7 @@ import { ArrowLeft, Sparkles, Star, Volume2, VolumeX } from 'lucide-react';
 import { useState } from 'react';
 import { CompanionAvatar } from '../components/CompanionBar';
 import { GamePreviewIllust } from '../components/GamePreviewIllust';
+import { MusicControl, type MusicControlProps } from '../components/MusicControl';
 import { COMPANIONS, GAMES_CATALOG } from '../data/gamesCatalog';
 import { resolvePlaygroundUrl } from '../lib/portal';
 import type { CompanionId, Difficulty, GameCategory, GameId, StarsProgress } from '../types/poker';
@@ -10,6 +11,7 @@ interface LobbyViewProps {
   difficulty: Difficulty;
   companion: CompanionId;
   muted: boolean;
+  musicControl: MusicControlProps;
   stars: StarsProgress;
   onSelectGame: (gameId: GameId) => void;
   onChangeDifficulty: (next: Difficulty) => void;
@@ -30,6 +32,7 @@ export function LobbyView({
   difficulty,
   companion,
   muted,
+  musicControl,
   stars,
   onSelectGame,
   onChangeDifficulty,
@@ -64,6 +67,7 @@ export function LobbyView({
             <span>{totalStars} 颗小星星</span>
           </div>
 
+          <MusicControl {...musicControl} />
           <button
             type="button"
             onClick={onToggleMuted}

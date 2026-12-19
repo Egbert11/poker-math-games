@@ -1,3 +1,4 @@
+import { CARD_REVEAL_MS, CARD_RESULT_MS } from './cardTiming';
 import { useGameTimer, useShowcase } from '../lib/useSafeTimers';
 import { useEffect, useRef, useState } from 'react';
 import { CompanionBar } from '../components/CompanionBar';
@@ -50,7 +51,7 @@ export function QuickMathGameView({
     }
   }, [state.status, state.babyScore, state.aiScore, muted, onFinishGame]);
 
-  const revealing = useShowcase(state.question, 360);
+  const revealing = useShowcase(state.question, CARD_REVEAL_MS);
   const answering = state.status === 'playing' && !revealing;
   useGameTimer(answering ? (difficulty === 'gentle' ? 6800 : 3800) : null, () => {
     const { nextState } = answerQuickMath(state, state.question.answer, 'ai');
@@ -60,7 +61,7 @@ export function QuickMathGameView({
     setMessage(`${COMPANIONS[companion].shortName}抢答成功！`);
   });
 
-  useGameTimer(state.status === 'round-result' ? 740 : null, () => {
+  useGameTimer(state.status === 'round-result' ? CARD_RESULT_MS : null, () => {
     setState(nextQuickMathRound(state));
     setMood('happy');
     setMessage('下一题准备好了，抢答开始！');

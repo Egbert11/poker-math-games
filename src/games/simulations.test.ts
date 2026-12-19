@@ -228,18 +228,23 @@ describe('storage', () => {
   it('returns safe defaults and sanitises corrupted settings', () => {
     expect(loadSettings()).toMatchObject({ difficulty: 'gentle', companion: 'dino', muted: false });
     window.localStorage.setItem('poker-math-settings-v1', '{"difficulty":"insane","companion":3}');
-    expect(loadSettings()).toMatchObject({ difficulty: 'gentle', companion: 'dino' });
+    expect(loadSettings()).toMatchObject({
+      difficulty: 'gentle', companion: 'dino', musicEnabled: true, musicVolume: 25,
+    });
     window.localStorage.setItem('poker-math-settings-v1', 'not json');
     expect(loadSettings().difficulty).toBe('gentle');
   });
 
   it('round-trips saved settings', () => {
-    saveSettings({ muted: true, speechEnabled: false, difficulty: 'challenge', companion: 'bear' });
-    expect(loadSettings()).toEqual({
+    const settings = {
       muted: true,
       speechEnabled: false,
+      musicEnabled: false,
+      musicVolume: 40,
       difficulty: 'challenge',
       companion: 'bear',
-    });
+    } as const;
+    saveSettings(settings);
+    expect(loadSettings()).toEqual(settings);
   });
 });

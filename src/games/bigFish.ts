@@ -12,7 +12,7 @@ export interface BigFishState {
   aiWon: PokerCard[];
   roundWinner: 'baby' | 'ai' | 'tie' | null;
   isTieBreaker: boolean;
-  status: 'ready' | 'comparing' | 'revealed' | 'finished';
+  status: 'ready' | 'ai-revealed' | 'comparing' | 'revealed' | 'finished';
 }
 
 export function initBigFishGame(
@@ -39,17 +39,20 @@ export function initBigFishGame(
   };
 }
 
-/**
- * Step 1: Flips both players' top cards onto the arena for visual comparison without collecting yet.
- */
-export function revealBigFishCards(state: BigFishState): BigFishState {
-  if (state.status === 'finished' || state.status === 'comparing') return state;
+export function revealBigFishAiCard(state: BigFishState): BigFishState {
+  if (state.status !== 'ready' && state.status !== 'revealed') return state;
   if (state.babyDeck.length === 0 || state.aiDeck.length === 0) {
     return { ...state, status: 'finished' };
   }
 
+  const [aiCard, ...aiDeck] = state.aiDeck;
+  return { ...state, aiCard, aiDeck, roundWinner: null, status: 'ai-revealed' };
+}
+
+export function revealBigFishBabyCard(state: BigFishState): BigFishState {
+  if (state.status !== 'ai-revealed' || !state.aiCard || !state.babyDeck.length) return state;
+  const { aiCard } = state;
   const [babyCard, ...restBaby] = state.babyDeck;
-  const [aiCard, ...restAi] = state.aiDeck;
   const nextPot = [...state.pot, babyCard, aiCard];
 
   let roundWinner: 'baby' | 'ai' | 'tie';
@@ -64,9 +67,7 @@ export function revealBigFishCards(state: BigFishState): BigFishState {
   return {
     ...state,
     babyDeck: restBaby,
-    aiDeck: restAi,
     babyCard,
-    aiCard,
     pot: nextPot,
     roundWinner,
     isTieBreaker: false,
@@ -74,8 +75,12 @@ export function revealBigFishCards(state: BigFishState): BigFishState {
   };
 }
 
+export function revealBigFishCards(state: BigFishState): BigFishState {
+  return revealBigFishBabyCard(revealBigFishAiCard(state));
+}
+
 /**
- * Step 2: Collects the compared arena cards into the winner's basket (or leaves them in the tie pot).
+ * Collects the compared arena cards into the winner's basket (or leaves them in the tie pot).
  */
 export function collectBigFishRound(state: BigFishState): BigFishState {
   if (state.status !== 'comparing') return state;

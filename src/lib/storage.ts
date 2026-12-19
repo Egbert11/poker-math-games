@@ -6,6 +6,8 @@ const SETTINGS_KEY = 'poker-math-settings-v1';
 export interface UserSettings {
   muted: boolean;
   speechEnabled: boolean;
+  musicEnabled: boolean;
+  musicVolume: number;
   difficulty: Difficulty;
   companion: CompanionId;
 }
@@ -13,6 +15,8 @@ export interface UserSettings {
 const DEFAULT_SETTINGS: UserSettings = {
   muted: false,
   speechEnabled: true,
+  musicEnabled: true,
+  musicVolume: 25,
   difficulty: 'gentle',
   companion: 'dino',
 };
@@ -61,6 +65,11 @@ export function loadSettings(): UserSettings {
         typeof parsed.speechEnabled === 'boolean'
           ? parsed.speechEnabled
           : DEFAULT_SETTINGS.speechEnabled,
+      musicEnabled: typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : DEFAULT_SETTINGS.musicEnabled,
+      musicVolume:
+        typeof parsed.musicVolume === 'number' && Number.isFinite(parsed.musicVolume)
+          ? Math.min(100, Math.max(0, Math.round(parsed.musicVolume / 5) * 5))
+          : DEFAULT_SETTINGS.musicVolume,
       difficulty:
         parsed.difficulty === 'challenge' || parsed.difficulty === 'gentle'
           ? parsed.difficulty

@@ -1,3 +1,4 @@
+import { CARD_REVEAL_MS, CARD_RESULT_MS } from './cardTiming';
 import { useGameTimer, useShowcase } from '../lib/useSafeTimers';
 import { useEffect, useRef, useState } from 'react';
 import { CompanionBar } from '../components/CompanionBar';
@@ -79,13 +80,13 @@ export function Blackjack21GameView({
   }, [state.status, state.babyRoundsWon, state.aiRoundsWon, muted, onFinishGame]);
 
   const partner = COMPANIONS[companion].shortName;
-  const babyDealing = useShowcase(state.babyCards, 400);
-  const aiDealing = useShowcase(state.aiCards, 400);
+  const babyDealing = useShowcase(state.babyCards, CARD_REVEAL_MS);
+  const aiDealing = useShowcase(state.aiCards, CARD_REVEAL_MS);
   const canAct = !babyDealing && !aiDealing && state.status === 'playing' && state.turn === 'baby' && !state.babyStand;
   const winner = state.roundWinner === 'baby' ? '宝宝赢啦！'
     : state.roundWinner === 'ai' ? `${partner}赢啦！` : '平局！';
 
-  useGameTimer(state.status === 'playing' && state.turn === 'ai' ? 620 : null, () => {
+  useGameTimer(state.status === 'playing' && state.turn === 'ai' ? 1100 : null, () => {
     const next = stepAiBlackjack21(state);
     setState(next);
     if (next.aiBusted) {
@@ -132,7 +133,7 @@ export function Blackjack21GameView({
   };
 
   const comparing = state.status === 'round-result' && !babyDealing && !aiDealing;
-  useGameTimer(comparing ? 920 : null, () => {
+  useGameTimer(comparing ? CARD_RESULT_MS : null, () => {
     if (state.round >= state.totalRounds) {
       setState((prev) => ({ ...prev, status: 'finished' }));
       return;

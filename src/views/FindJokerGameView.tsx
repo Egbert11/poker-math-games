@@ -1,3 +1,4 @@
+import { CARD_RESULT_MS } from './cardTiming';
 import { useGameTimer } from '../lib/useSafeTimers';
 import { Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -46,7 +47,7 @@ export function FindJokerGameView({
     }
   }, [state.phase, state.babyScore, state.aiScore, muted, onFinishGame]);
 
-  const stepMs = speed === 'slow' ? 880 : speed === 'medium' ? 560 : 340;
+  const stepMs = speed === 'slow' ? 1150 : speed === 'medium' ? 800 : 560;
   useGameTimer(state.phase === 'shuffling' ? stepMs : null, () => {
     audioEngine.playFlip(!muted);
     const next = applyNextJokerSwap(state);
@@ -92,7 +93,7 @@ export function FindJokerGameView({
     }
   };
 
-  useGameTimer(state.phase === 'reveal' ? 880 : null, () => {
+  useGameTimer(state.phase === 'reveal' ? CARD_RESULT_MS : null, () => {
     if (state.round >= state.totalRounds) {
       setState((prev) => ({ ...prev, phase: 'finished' }));
       return;

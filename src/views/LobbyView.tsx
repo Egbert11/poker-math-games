@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { CompanionAvatar } from '../components/CompanionBar';
 import { GamePreviewIllust } from '../components/GamePreviewIllust';
 import { COMPANIONS, GAMES_CATALOG } from '../data/gamesCatalog';
+import { resolvePlaygroundUrl } from '../lib/portal';
 import type { CompanionId, Difficulty, GameCategory, GameId, StarsProgress } from '../types/poker';
 
 interface LobbyViewProps {
@@ -50,7 +51,7 @@ export function LobbyView({
       {/* Top Bar */}
       <header className="flex flex-wrap items-center justify-between gap-2.5">
         <a
-          href="https://game.kvlab.cn/"
+          href={resolvePlaygroundUrl()}
           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border-2 border-b-4 border-sky-300 border-b-sky-400 bg-white/95 px-4 py-1.5 text-sm font-black text-sky-800 shadow-sm transition-all hover:bg-sky-50 active:translate-y-0.5 active:border-b-2"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />

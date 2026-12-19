@@ -1,10 +1,6 @@
-import { renderBackgroundMusic } from './backgroundMusic';
-
 class PokerAudioEngine {
   private ctx: AudioContext | null = null;
-  private musicBuffer: Promise<AudioBuffer> | null = null;
-  private musicGain: GainNode | null = null;
-  private musicSource: AudioBufferSourceNode | null = null;
+  private musicPlayer: HTMLAudioElement | null = null;
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -45,41 +41,34 @@ class PokerAudioEngine {
   }
 
   setMusic(enabled: boolean, volume: number): void {
+    if (typeof window === 'undefined') return;
+
+    if (!this.musicPlayer) {
+      this.musicPlayer = new Audio('/audio/god-of-gamblers.ogg');
+      this.musicPlayer.loop = true;
+      this.musicPlayer.preload = 'auto';
+    }
+
+    if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) return;
+
+    const player = this.musicPlayer;
     if (!enabled) {
-      this.musicSource?.stop();
-      this.musicSource?.disconnect();
-      this.musicGain?.disconnect();
-      this.musicSource = null;
-      this.musicGain = null;
+      if (!player.paused) player.pause();
+      player.currentTime = 0;
       return;
     }
 
-    const ctx = this.ensureContext();
-    if (!ctx || typeof OfflineAudioContext === 'undefined') return;
-    if (this.musicGain) {
-      this.musicGain.gain.setTargetAtTime(volume, ctx.currentTime, 0.04);
-      return;
+    player.volume = Math.min(1, Math.max(0, volume));
+    try {
+      const playResult = player.play();
+      if (playResult) {
+        void playResult.catch(() => {
+          // Browsers can reject playback outside a direct user gesture.
+        });
+      }
+    } catch {
+      // Ignore unavailable media playback in headless environments.
     }
-
-    const gain = ctx.createGain();
-    gain.gain.value = volume;
-    gain.connect(ctx.destination);
-    this.musicGain = gain;
-    this.musicBuffer ??= Promise.resolve().then(renderBackgroundMusic).catch((error: unknown) => {
-      this.musicBuffer = null;
-      throw error;
-    });
-    void this.musicBuffer.then((buffer) => {
-      if (this.musicGain !== gain) return;
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.loop = true;
-      source.connect(gain);
-      source.start();
-      this.musicSource = source;
-    }).catch(() => {
-      if (this.musicGain === gain) this.setMusic(false, 0);
-    });
   }
 
   playTap(enabled: boolean): void {

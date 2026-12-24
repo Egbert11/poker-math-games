@@ -1,16 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { resolvePlaygroundUrl } from './portal';
+import { PLAYGROUND_URL, resolvePlaygroundUrl } from './portal';
 
 describe('resolvePlaygroundUrl', () => {
-  it('routes back to port 18080 when accessed via IPv4 and keeps HTTPS domain otherwise', () => {
-    expect(resolvePlaygroundUrl({ protocol: 'http:', hostname: '42.194.247.159' })).toBe(
-      'http://42.194.247.159:18080/',
-    );
-    expect(resolvePlaygroundUrl({ protocol: 'https:', hostname: 'poker.kvlab.cn' })).toBe(
-      'https://game.kvlab.cn/',
-    );
-    expect(resolvePlaygroundUrl({ protocol: 'http:', hostname: 'localhost' })).toBe(
-      'https://game.kvlab.cn/',
-    );
+  it('returns the canonical HTTPS playground URL', () => {
+    expect(PLAYGROUND_URL).toBe('https://game.kvlab.cn/');
+    expect(resolvePlaygroundUrl()).toBe('https://game.kvlab.cn/');
   });
 });

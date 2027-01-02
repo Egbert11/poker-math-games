@@ -58,5 +58,5 @@ jobs:
           ssh-keygen -l -f ~/.ssh/id_deploy
           ssh-keyscan -p "$SSH_PORT" -H "$SERVER_HOST" >> ~/.ssh/known_hosts
 
-          tar -czf - -C dist . | ssh -p "$SSH_PORT" -i ~/.ssh/id_deploy "$SERVER_USER@$SERVER_HOST" \
-            "mkdir -p '$SERVER_DEPLOY_PATH' && find '$SERVER_DEPLOY_PATH' -mindepth 1 -maxdepth 1 -exec rm -rf {} + && tar -xzf - -C '$SERVER_DEPLOY_PATH'"
+          (cd dist && tar -czf - --exclude='./index.html' . index.html) | ssh -p "$SSH_PORT" -i ~/.ssh/id_deploy "$SERVER_USER@$SERVER_HOST" \
+            "mkdir -p '$SERVER_DEPLOY_PATH' && tar -xzf - -C '$SERVER_DEPLOY_PATH'"

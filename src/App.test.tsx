@@ -12,7 +12,8 @@ describe('App lobby and 13 games navigation', () => {
     expect(screen.getByText('扑克牌数感乐园')).toBeInTheDocument();
 
     const backLink = screen.getByRole('link', { name: /返回游戏乐园/ });
-    expect(backLink).toHaveAttribute('href', 'https://game.kvlab.cn/');
+    expect(backLink).toHaveAttribute('target', '_top');
+    expect(backLink).toHaveAttribute('href', 'https://game.kvlab.cn/?zone=play');
 
     for (const game of GAMES_CATALOG) {
       expect(screen.getByText(game.title)).toBeInTheDocument();

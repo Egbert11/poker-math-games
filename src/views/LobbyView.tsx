@@ -54,7 +54,7 @@ export function LobbyView({
       {/* Top Bar */}
       <header className="flex flex-wrap items-center justify-between gap-2.5">
         <a
-          href={resolvePlaygroundUrl()}
+          target="_top" href={resolvePlaygroundUrl() + '?zone=' + ('play')}
           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border-2 border-b-4 border-sky-300 border-b-sky-400 bg-white/95 px-4 py-1.5 text-sm font-black text-sky-800 shadow-sm transition-all hover:bg-sky-50 active:translate-y-0.5 active:border-b-2"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
